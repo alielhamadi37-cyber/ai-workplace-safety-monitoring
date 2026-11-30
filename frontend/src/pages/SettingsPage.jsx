@@ -6,8 +6,9 @@ import Badge from "../components/ui/Badge";
 import Button from "../components/ui/Button";
 import Card, { CardHeader } from "../components/ui/Card";
 import { useToast } from "../hooks/useToast";
-import { getApiHealth } from "../services/dashboardService";
 import { getApiBaseUrl } from "../services/api";
+import { getApiHealth } from "../services/dashboardService";
+import { getModelHealth, getModelInfo } from "../services/modelService";
 
 const preferencesKey = "siteguard.preferences";
 const defaultPreferences = { incidentAlerts: true, dailySummary: false, compactDensity: false };
@@ -36,6 +37,8 @@ function SettingsPage() {
   const { preferences } = preferenceState;
   const [preferenceError, setPreferenceError] = useState(preferenceState.error);
   const [health, setHealth] = useState(null);
+  const [modelHealth, setModelHealth] = useState(null);
+  const [modelInfo, setModelInfo] = useState(null);
   const [healthError, setHealthError] = useState("");
   const [checking, setChecking] = useState(false);
 
@@ -47,83 +50,141 @@ function SettingsPage() {
     setChecking(true);
     setHealthError("");
     try {
-      const result = await getApiHealth();
-      setHealth(result);
+      const [apiHealthRes, modelHealthRes, modelInfoRes] = await Promise.all([
+        getApiHealth(),
+        getModelHealth(),
+        getModelInfo(),
+      ]);
+      setHealth(apiHealthRes);
+      setModelHealth(modelHealthRes);
+      setModelInfo(modelInfoRes);
     } catch (error) {
       setHealth(null);
+      setModelHealth(null);
+      setModelInfo(null);
       setHealthError(error.message || "Could not connect to API health endpoint.");
     } finally {
       setChecking(false);
     }
   }
 
+  useEffect(() => {
+    let active = true;
+    Promise.all([getApiHealth(), getModelHealth(), getModelInfo()])
+      .then(([apiHealthRes, modelHealthRes, modelInfoRes]) => {
+        if (!active) return;
+        setHealth(apiHealthRes);
+        setModelHealth(modelHealthRes);
+        setModelInfo(modelInfoRes);
+        setHealthError("");
+      })
+      .catch((error) => {
+        if (!active) return;
+        setHealth(null);
+        setModelHealth(null);
+        setModelInfo(null);
+        setHealthError(error.message || "Could not connect to API health endpoint.");
+      });
+    return () => { active = false; };
+  }, []);
+
   function updatePreference(key) {
-    const updated = { ...preferences, [key]: !preferences[key] };
+    const next = { ...preferences, [key]: !preferences[key] };
     try {
-      window.localStorage.setItem(preferencesKey, JSON.stringify(updated));
-      setPreferenceState({ preferences: updated, error: "" });
+      window.localStorage.setItem(preferencesKey, JSON.stringify(next));
+      setPreferenceState({ preferences: next, error: "" });
       setPreferenceError("");
-      notify("Preference saved in this browser only.", "success");
+      notify("Browser display preference updated.", "success");
     } catch (error) {
-      setPreferenceError(`Preference could not be saved: ${error.message}`);
+      setPreferenceError(`Could not save preferences in this browser: ${error.message}`);
     }
   }
-
-  const isHealthy = health?.status === "healthy" && health?.database === "connected";
 
   return (
     <>
       <PageHeading
-        eyebrow="Workspace configuration"
+        eyebrow="Workspace & AI readiness"
         title="Settings"
-        description="Review connection status and browser-local preferences. Unsupported backend settings are clearly marked."
-        actions={<Button variant="secondary" onClick={checkConnection} loading={checking}><Icon name="refresh" size={15} /> Check API</Button>}
+        description="Inspect backend connectivity, EXP04 AI package readiness, safety restrictions, and browser preferences."
       />
 
-      {preferenceError && <Alert type="danger" title="Preference storage error">{preferenceError}</Alert>}
-      {healthError && <Alert type="danger" title="API connection failed">{healthError}</Alert>}
+      {preferenceError && <Alert type="danger" title="Browser storage error">{preferenceError}</Alert>}
 
-      <div className="content-grid grid-2">
+      <div className="content-grid grid-2 section-spacer">
         <Card>
-          <CardHeader title="Application preferences" description="These options are stored in this browser and do not change backend behavior." />
-          <div className="ui-card__body">
-            <PreferenceToggle title="Incident notification preference" description="Local preference only; no alert delivery endpoint is available." checked={preferences.incidentAlerts} onChange={() => updatePreference("incidentAlerts")} />
-            <PreferenceToggle title="Daily summary preference" description="Does not generate or send a report without a configured service." checked={preferences.dailySummary} onChange={() => updatePreference("dailySummary")} />
-            <PreferenceToggle title="Compact layout" description="Reduce table row spacing in this browser; the layout remains responsive." checked={preferences.compactDensity} onChange={() => updatePreference("compactDensity")} />
-          </div>
-        </Card>
-
-        <Card>
-          <CardHeader title="Detection configuration" description="Detection is managed by the computer-vision service." />
+          <CardHeader
+            title="AI Model & Package Readiness"
+            description="Live readiness reported by /model/info and /model/health"
+            action={
+              modelHealth && (
+                <Badge variant={modelHealth.real_inference_available ? "success" : "warning"}>
+                  {modelHealth.real_inference_available ? "Real inference ready" : modelHealth.status}
+                </Badge>
+              )
+            }
+          />
           <div className="ui-card__body stack">
-            <div className="row" style={{ justifyContent: "space-between" }}><span>Confidence threshold</span><Badge variant="neutral">Not reported</Badge></div>
-            <p className="muted small-text">The backend exposes no confidence configuration endpoint. YOLO remains responsible for safety detection decisions.</p>
-            <div className="row" style={{ justifyContent: "space-between" }}><span>Alert delivery</span><Badge variant="warning">Not configured</Badge></div>
-            <p className="muted small-text">Notification preferences above are local UI preferences and do not send alerts.</p>
+            {modelHealth && modelInfo ? (
+              <div className="detail-grid">
+                <div className="detail-item"><div className="detail-item__label">AI Package Installed</div><div className="detail-item__value">{modelInfo.package_installed ? "Yes (computer_vision_v1.0.0)" : "No"}</div></div>
+                <div className="detail-item"><div className="detail-item__label">Checkpoint Available</div><div className="detail-item__value">{modelInfo.checkpoint_available ? "Yes (EXP04 .pt)" : "No"}</div></div>
+                <div className="detail-item"><div className="detail-item__label">Inference Enabled</div><div className="detail-item__value">{modelInfo.inference_enabled ? "Yes" : "No"}</div></div>
+                <div className="detail-item"><div className="detail-item__label">Worker Initialized</div><div className="detail-item__value">{modelHealth.worker_initialized ? "Yes" : "No (lazy / unavailable)"}</div></div>
+                <div className="detail-item"><div className="detail-item__label">Device (Configured / Active)</div><div className="detail-item__value">{modelInfo.device_configured} / {modelHealth.device_active || "None"}</div></div>
+                <div className="detail-item"><div className="detail-item__label">Real Inference Available</div><div className="detail-item__value">{modelInfo.real_inference_available ? "Yes" : "No (Demo / Mock only)"}</div></div>
+                <div className="detail-item"><div className="detail-item__label">Prototype Safety Policy</div><div className="detail-item__value">production_approved={String(modelInfo.safety_policy.production_approved)} · human_review_required={String(modelInfo.safety_policy.human_review_required)} · automatic_alerts={String(modelInfo.safety_policy.automatic_alerts)}</div></div>
+                <div className="detail-item"><div className="detail-item__label">EXP04 Evaluation Metrics</div><div className="detail-item__value">P={modelInfo.evaluation_metrics.precision} · R={modelInfo.evaluation_metrics.recall} · mAP50={modelInfo.evaluation_metrics.map50}</div></div>
+              </div>
+            ) : (
+              <div className="muted small-text">{healthError ? "Backend model endpoints unreachable." : "Loading model readiness…"}</div>
+            )}
           </div>
         </Card>
 
         <Card>
-          <CardHeader title="API connection" description="Health check against the configured FastAPI service." action={
-            health ? <Badge variant={isHealthy ? "success" : "danger"}>{isHealthy ? "Healthy" : "Unhealthy"}</Badge> : <Badge variant="neutral">Not checked</Badge>
-          } />
+          <CardHeader
+            title="Backend API & Database Health"
+            description="Verifies /health and PostgreSQL connectivity"
+            action={<Button variant="secondary" size="small" onClick={checkConnection} loading={checking}><Icon name="refresh" size={14} /> Check connection</Button>}
+          />
           <div className="ui-card__body stack">
-            <div className="detail-item"><div className="detail-item__label">Configured base URL</div><div className="detail-item__value">{getApiBaseUrl()}</div></div>
-            {health && <pre className="api-response">{JSON.stringify(health, null, 2)}</pre>}
-            {!health && !healthError && <p className="muted small-text">Select “Check API” to test connectivity. No connection is assumed.</p>}
-          </div>
-        </Card>
-
-        <Card>
-          <CardHeader title="Application information" description="Frontend project details" />
-          <div className="bar-list">
-            <div className="row" style={{ justifyContent: "space-between" }}><span>Application</span><strong>AI Workplace Safety Monitoring</strong></div>
-            <div className="row" style={{ justifyContent: "space-between" }}><span>Frontend</span><span className="muted">React + Vite</span></div>
-            <div className="row" style={{ justifyContent: "space-between" }}><span>AI summaries</span><Badge variant="warning">Not configured</Badge></div>
-            <div className="row" style={{ justifyContent: "space-between" }}><span>Detection decisions</span><Badge variant="info">YOLO / CV service</Badge></div>
+            <div className="row" style={{ justifyContent: "space-between" }}>
+              <span className="muted">Configured API base URL</span>
+              <code>{getApiBaseUrl()}</code>
+            </div>
+            {health && (
+              <div className="row" style={{ justifyContent: "space-between" }}>
+                <span className="muted">API & Database</span>
+                <Badge variant={health.status === "healthy" ? "success" : "danger"}>
+                  {health.status} · DB {health.database}
+                </Badge>
+              </div>
+            )}
+            {healthError && <Alert type="danger" title="Connection failed">{healthError}</Alert>}
+            <Alert type="info" title="Notification & confirmation restrictions">
+              Automatic Telegram, email, and webhook alerts are disabled (`automatic_alerts = false`). Violations cannot be auto-confirmed without human review.
+            </Alert>
           </div>
         </Card>
       </div>
+
+      <Card className="section-spacer">
+        <CardHeader title="Browser display preferences" description="Stored in this browser's localStorage only." />
+        <div className="ui-card__body stack">
+          <PreferenceToggle
+            title="Show incident alert banners"
+            description="Display browser notifications for review reminders in this session."
+            checked={preferences.incidentAlerts}
+            onChange={() => updatePreference("incidentAlerts")}
+          />
+          <PreferenceToggle
+            title="Compact table density"
+            description="Reduce vertical spacing in incident and observation tables."
+            checked={preferences.compactDensity}
+            onChange={() => updatePreference("compactDensity")}
+          />
+        </div>
+      </Card>
     </>
   );
 }

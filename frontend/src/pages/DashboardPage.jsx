@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { getDashboardData } from "../services/dashboardService";
+import { getModelHealth } from "../services/modelService";
 import { getSampleDashboardData } from "../data/sampleData";
 import { formatDate, formatShortDate, isToday } from "../utils/format";
 import { BarChart, TrendChart } from "../components/common/ChartCards";
@@ -14,6 +15,7 @@ import Card, { CardHeader } from "../components/ui/Card";
 
 function DashboardPage() {
   const [data, setData] = useState(null);
+  const [modelHealth, setModelHealth] = useState(null);
   const [source, setSource] = useState("loading");
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
@@ -22,8 +24,12 @@ function DashboardPage() {
     if (isRefresh) setRefreshing(true);
     setError("");
     try {
-      const liveData = await getDashboardData();
+      const [liveData, healthRes] = await Promise.all([
+        getDashboardData(),
+        getModelHealth().catch(() => null),
+      ]);
       setData(liveData);
+      setModelHealth(healthRes);
       setSource("api");
     } catch (requestError) {
       setData(getSampleDashboardData());
@@ -36,10 +42,11 @@ function DashboardPage() {
 
   useEffect(() => {
     let active = true;
-    getDashboardData()
-      .then((liveData) => {
+    Promise.all([getDashboardData(), getModelHealth().catch(() => null)])
+      .then(([liveData, healthRes]) => {
         if (active) {
           setData(liveData);
+          setModelHealth(healthRes);
           setSource("api");
         }
       })
@@ -88,18 +95,25 @@ function DashboardPage() {
       <PageHeading
         eyebrow="Site overview"
         title="Safety dashboard"
-        description="A clear view of recorded PPE incidents and monitoring readiness."
+        description="A clear view of recorded PPE incidents, video processing readiness, and human-review status."
         actions={<Button variant="secondary" onClick={() => loadData(true)} loading={refreshing}><Icon name="refresh" size={15} /> Refresh</Button>}
       />
 
       <section className="dashboard-hero" aria-label="Safety operations overview">
         <div className="dashboard-hero__copy">
-          <div className="dashboard-hero__eyebrow"><span className="dashboard-hero__pulse" /> SAFETY OPERATIONS</div>
+          <div className="dashboard-hero__eyebrow"><span className="dashboard-hero__pulse" /> SAFETY OPERATIONS · EXP04 PROTOTYPE</div>
           <h2>Build a clearer picture of site safety.</h2>
-          <p>Review stored PPE incidents, follow trends, and check monitoring readiness in one workspace.</p>
+          <p>Review stored PPE incidents, inspect processed video sessions, and verify human review decisions.</p>
           <div className="dashboard-hero__footer">
-            <span className="dashboard-hero__status"><span className="dashboard-hero__status-dot" /> Live stream not configured</span>
-            <Link to="/monitoring" className="dashboard-hero__link">Monitoring readiness <Icon name="arrow" size={15} /></Link>
+            <span className="dashboard-hero__status">
+              <span className="dashboard-hero__status-dot" />
+              {modelHealth?.real_inference_available
+                ? "EXP04 video inference ready"
+                : modelHealth
+                  ? `Real inference unavailable (${modelHealth.status})`
+                  : "Service status unavailable"}
+            </span>
+            <Link to="/monitoring" className="dashboard-hero__link">Monitoring & Video Processing <Icon name="arrow" size={15} /></Link>
           </div>
         </div>
         <div className="dashboard-hero__graphic" aria-hidden="true">
@@ -117,8 +131,9 @@ function DashboardPage() {
         </Alert>
       )}
       {source === "api" && (
-        <div className="row" style={{ marginBottom: 14 }}>
+        <div className="row" style={{ marginBottom: 14, flexWrap: "wrap", gap: 8 }}>
           <Badge variant="success">Live API data</Badge>
+          <Badge variant="warning">Human review required · Prototype</Badge>
           <span className="muted small-text">Today and trend counts are calculated from the latest 100 incidents returned by the API.</span>
         </div>
       )}
@@ -132,7 +147,13 @@ function DashboardPage() {
             <StatCard label="Incidents today" value={todayCount} note={source === "sample" ? "From sample records" : "Within latest 100 loaded"} icon="calendar" variant="info" />
             <StatCard label="No hardhat" value={helmet ?? "—"} note="NO_HELMET" icon="shield" variant="danger" />
             <StatCard label="No reflective vest" value={vest ?? "—"} note="NO_VEST" icon="worker" variant="success" />
-            <StatCard label="Active cameras" value="—" note="Connection status not exposed" icon="cameras" variant="info" />
+            <StatCard
+              label="AI Model Status"
+              value={modelHealth?.real_inference_available ? "Ready" : modelHealth ? "Unavailable" : "—"}
+              note={modelHealth ? `${modelHealth.status} · human review required` : "Health endpoint not reached"}
+              icon="cameras"
+              variant="info"
+            />
           </div>
 
           <div className="content-grid grid-2">

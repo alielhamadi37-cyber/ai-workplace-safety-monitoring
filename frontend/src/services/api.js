@@ -1,4 +1,4 @@
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/+$/, "");
+const API_BASE_URL = (import.meta.env?.VITE_API_BASE_URL || "/api").replace(/\/+$/, "");
 
 export class ApiError extends Error {
   constructor(message, status) {
@@ -9,13 +9,16 @@ export class ApiError extends Error {
 }
 
 export async function apiRequest(path, options = {}) {
+  const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
+  const headers = {
+    Accept: "application/json",
+    ...(options.body && !isFormData ? { "Content-Type": "application/json" } : {}),
+    ...options.headers,
+  };
+
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...options,
-    headers: {
-      Accept: "application/json",
-      ...(options.body ? { "Content-Type": "application/json" } : {}),
-      ...options.headers,
-    },
+    headers,
   });
   const rawBody = await response.text();
   let body = null;
@@ -29,7 +32,10 @@ export async function apiRequest(path, options = {}) {
 
   if (!response.ok) {
     const detail = body && typeof body === "object" ? body.detail : body;
-    const message = typeof detail === "string" ? detail : `Request failed with status ${response.status}`;
+    const message =
+      typeof detail === "string"
+        ? detail
+        : `Request failed with status ${response.status}`;
     throw new ApiError(message, response.status);
   }
 
@@ -38,4 +44,11 @@ export async function apiRequest(path, options = {}) {
 
 export function getApiBaseUrl() {
   return API_BASE_URL;
+}
+
+export function getApiUrl(path) {
+  if (!path) return "";
+  if (/^https?:\/\//i.test(path)) return path;
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  return `${API_BASE_URL}${normalizedPath}`;
 }
