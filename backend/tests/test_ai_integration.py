@@ -158,6 +158,7 @@ class TestAIIntegrationBackend(unittest.TestCase):
         self.assertFalse(body["package_installed"])
         self.assertFalse(body["checkpoint_available"])
         self.assertFalse(body["real_inference_available"])
+        self.assertNotIn(str(self.pkg_dir), str(body))
         self.assertEqual(body["frozen_thresholds"]["helmet"], 0.25)
         self.assertEqual(body["frozen_thresholds"]["no_helmet_candidate"], 0.06)
 
@@ -176,6 +177,7 @@ class TestAIIntegrationBackend(unittest.TestCase):
             )
         self.assertEqual(resp.status_code, 503)
         self.assertIn("unavailable", resp.json()["detail"].lower())
+        self.assertNotIn(str(self.pkg_dir), resp.json()["detail"])
 
         with video_file.open("rb") as fh:
             resp_real = self.client.post(

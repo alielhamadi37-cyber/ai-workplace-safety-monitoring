@@ -129,11 +129,11 @@ class PersistentWorkerInferenceAdapter(BaseInferenceAdapter):
             )
         if not (pkg_dir / "computer_vision" / "__init__.py").is_file():
             raise InferenceUnavailableError(
-                f"Validated AI package not found at configured AI_PACKAGE_DIR ({pkg_dir})."
+                "Validated AI package is unavailable at configured AI_PACKAGE_DIR."
             )
         if not model_path.is_file():
             raise InferenceUnavailableError(
-                f"Model checkpoint not found at configured AI_MODEL_PATH ({model_path})."
+                "Model checkpoint is unavailable at configured AI_MODEL_PATH."
             )
 
         output_dir.mkdir(parents=True, exist_ok=True)
@@ -513,7 +513,7 @@ class InferenceService:
             frozen_thresholds=EXP04_MODEL_SPEC["frozen_thresholds"],
             evaluation_metrics=EXP04_MODEL_SPEC["evaluation_metrics"],
             safety_policy=SafetyPolicySchema(**self.settings.safety_policy),
-            package_dir_configured=str(self.settings.ai_package_dir),
+            package_dir_configured=self.settings.ai_package_dir.name,
             status_message=msg,
         )
 
