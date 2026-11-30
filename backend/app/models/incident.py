@@ -14,13 +14,13 @@ class Incident(Base):
     worker_track_id = Column(Integer, nullable=True)
 
     violation_type = Column(String(30), nullable=False)
-    confidence = Column(Float, nullable=False)
+    confidence = Column(Float, nullable=True)
     duration_seconds = Column(Float, nullable=False, default=0)
 
     timestamp = Column(
         DateTime(timezone=True),
         server_default=func.now(),
-        nullable=False
+        nullable=False,
     )
 
     image_path = Column(String(255), nullable=True)

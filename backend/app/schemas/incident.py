@@ -1,7 +1,7 @@
 from datetime import datetime
-from typing import Optional, Literal
+from typing import Literal, Optional
 
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class IncidentCreate(BaseModel):
@@ -10,7 +10,7 @@ class IncidentCreate(BaseModel):
     worker_track_id: Optional[int] = None
 
     violation_type: Literal["NO_HELMET", "NO_VEST"]
-    confidence: float = Field(ge=0, le=1)
+    confidence: Optional[float] = Field(default=None, ge=0, le=1)
     duration_seconds: float = Field(ge=0)
 
     timestamp: Optional[datetime] = None
@@ -25,7 +25,7 @@ class IncidentResponse(BaseModel):
     camera_id: str
     worker_track_id: Optional[int]
     violation_type: str
-    confidence: float
+    confidence: Optional[float]
     duration_seconds: float
     timestamp: datetime
     image_path: Optional[str]
