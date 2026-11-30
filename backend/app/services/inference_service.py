@@ -247,19 +247,27 @@ class PersistentWorkerInferenceAdapter(BaseInferenceAdapter):
             return raw_result
 
     def shutdown(self) -> None:
-        if self._proc is None:
+        proc = self._proc
+        if proc is None:
             return
         try:
-            if self._proc.poll() is None and self._proc.stdin is not None:
-                self._proc.stdin.write(json.dumps({"cmd": "shutdown"}) + "\n")
-                self._proc.stdin.flush()
-                self._proc.wait(timeout=3)
+            if proc.poll() is None and proc.stdin is not None:
+                proc.stdin.write(json.dumps({"cmd": "shutdown"}) + "\n")
+                proc.stdin.flush()
+                proc.wait(timeout=3)
         except Exception:
             try:
-                self._proc.kill()
+                proc.kill()
+                proc.wait(timeout=2)
             except Exception:
                 pass
         finally:
+            for pipe in (proc.stdin, proc.stdout, proc.stderr):
+                if pipe is not None:
+                    try:
+                        pipe.close()
+                    except Exception:
+                        pass
             self._proc = None
 
 
