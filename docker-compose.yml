@@ -4,18 +4,56 @@ services:
     container_name: safety_postgres
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB}
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-safety_db}
+      POSTGRES_USER: ${POSTGRES_USER:-safety_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-safety_password}
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-safety_user} -d ${POSTGRES_DB:-safety_db}"]
       interval: 5s
       timeout: 5s
       retries: 5
 
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: safety_backend
+    profiles: ["app"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-safety_user}:${POSTGRES_PASSWORD:-safety_password}@postgres:5432/${POSTGRES_DB:-safety_db}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080}
+      AI_PACKAGE_DIR: ${AI_PACKAGE_DIR:-/app/ai/computer_vision_v1.0.0}
+      AI_MODEL_PATH: ${AI_MODEL_PATH:-/app/ai/computer_vision_v1.0.0/models/ppe_yolo11n_exp04_v1.0.0.pt}
+      AI_DEVICE: ${AI_DEVICE:-cpu}
+      AI_PROCESSING_FPS: ${AI_PROCESSING_FPS:-5}
+      AI_INFERENCE_ENABLED: ${AI_INFERENCE_ENABLED:-false}
+      AI_ALLOW_MOCK_INFERENCE: ${AI_ALLOW_MOCK_INFERENCE:-false}
+      AI_OUTPUT_DIR: /app/runtime/runs
+      AI_UPLOAD_DIR: /app/runtime/uploads
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./ai/computer_vision_v1.0.0:/app/ai/computer_vision_v1.0.0:ro
+      - runtime_data:/app/runtime
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    container_name: safety_frontend
+    profiles: ["app"]
+    depends_on:
+      - backend
+    ports:
+      - "8080:80"
+
 volumes:
   postgres_data:
+  runtime_data:
