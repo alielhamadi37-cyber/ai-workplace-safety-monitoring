@@ -220,4 +220,4 @@ def downgrade() -> None:
     op.drop_table("incident_lifecycle_events")
     op.drop_table("suspected_incidents")
     op.drop_table("processing_sessions")
-    op.drop_table("incidents")
+    # Preserve the legacy incidents table and its data on downgrade.
