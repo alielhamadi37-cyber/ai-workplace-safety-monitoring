@@ -1,5 +1,7 @@
+import { useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
 import logo from "../../assets/Logo.png";
+import { getModelHealth } from "../../services/modelService";
 import Icon from "../common/Icon";
 
 const navigation = [
@@ -13,6 +15,27 @@ const navigation = [
 ];
 
 function Sidebar({ open, onNavigate }) {
+  const [statusLabel, setStatusLabel] = useState("Checking AI readiness…");
+
+  useEffect(() => {
+    let active = true;
+    getModelHealth()
+      .then((health) => {
+        if (!active) return;
+        if (health.real_inference_available) {
+          setStatusLabel("EXP04 model ready");
+        } else if (health.mock_inference_allowed) {
+          setStatusLabel("AI absent · Mock permitted");
+        } else {
+          setStatusLabel("AI inference unavailable");
+        }
+      })
+      .catch(() => {
+        if (active) setStatusLabel("Backend offline · Demo only");
+      });
+    return () => { active = false; };
+  }, []);
+
   return (
     <aside className={`sidebar ${open ? "sidebar--open" : ""}`} aria-label="Main navigation">
       <NavLink to="/dashboard" className="brand" onClick={onNavigate}>
@@ -37,9 +60,9 @@ function Sidebar({ open, onNavigate }) {
       <div className="sidebar__footer">
         <div className="sidebar__system">
           <span className="sidebar__system-dot" />
-          <span>Service status requires verification</span>
+          <span>{statusLabel}</span>
         </div>
-        <div className="sidebar__version">Academic project · Frontend preview</div>
+        <div className="sidebar__version">EXP04 prototype · Human review required</div>
       </div>
     </aside>
   );

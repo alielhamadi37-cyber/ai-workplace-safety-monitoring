@@ -1,0 +1,17 @@
+# Reference AI / Computer Vision dependencies for computer_vision_v1.0.0 (EXP04)
+# Validated reference environment: Python 3.13.16
+# Install PyTorch + torchvision matching your target hardware BEFORE or WITH this file:
+#   GPU (CUDA 13.0): pip install torch==2.14.1+cu130 torchvision==0.29.1+cu130 --index-url https://download.pytorch.org/whl/cu130
+#   CPU only:        pip install torch==2.14.1 torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cpu
+# Keep only ONE OpenCV distribution per environment (do not install opencv-python-headless alongside opencv-python).
+
+ultralytics==8.4.220
+numpy==2.4.6
+pandas==2.2.3
+lap==0.5.14
+PyYAML==6.0.3
+matplotlib==3.10.0
+scipy==1.16.3
+pillow==11.3.0
+opencv-python==4.14.0
+pytest==8.4.2

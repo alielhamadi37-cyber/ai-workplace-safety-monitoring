@@ -1,22 +1,27 @@
-import os
-
 from sqlalchemy import create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker
 
-DATABASE_URL = os.getenv(
-    "DATABASE_URL",
-    "postgresql+psycopg://safety_user:safety_password@localhost:5432/safety_db"
-)
+from app.config import get_settings
 
-engine = create_engine(
-    DATABASE_URL,
-    pool_pre_ping=True
-)
+settings = get_settings()
+DATABASE_URL = settings.database_url
+
+
+def _build_engine(url: str):
+    connect_args = {"check_same_thread": False} if url.startswith("sqlite") else {}
+    return create_engine(
+        url,
+        pool_pre_ping=not url.startswith("sqlite"),
+        connect_args=connect_args,
+    )
+
+
+engine = _build_engine(DATABASE_URL)
 
 SessionLocal = sessionmaker(
     autocommit=False,
     autoflush=False,
-    bind=engine
+    bind=engine,
 )
 
 Base = declarative_base()

@@ -3,7 +3,43 @@ import { formatConfidence, formatDate, formatDuration, isHttpUrl } from "../../u
 
 function IncidentDetails({ incident }) {
   if (!incident) return null;
+
+  const isSuspected = Boolean(incident.incident_id);
   const imageAvailable = isHttpUrl(incident.image_path);
+
+  if (isSuspected) {
+    return (
+      <div className="stack">
+        <div className="ui-alert ui-alert--info">
+          Human review required ({incident.human_review_required ? "true" : "false"}). Closing an incident does not confirm a violation.
+        </div>
+        <div className="detail-grid">
+          <div className="detail-item"><div className="detail-item__label">Incident UUID</div><div className="detail-item__value">{incident.incident_id}</div></div>
+          <div className="detail-item"><div className="detail-item__label">Session UUID</div><div className="detail-item__value">{incident.session_id}</div></div>
+          <div className="detail-item"><div className="detail-item__label">Model</div><div className="detail-item__value">{incident.model_id} v{incident.model_version}</div></div>
+          <div className="detail-item"><div className="detail-item__label">Source / Camera</div><div className="detail-item__value">{incident.camera_id || incident.source_video || "—"}</div></div>
+          <div className="detail-item"><div className="detail-item__label">Session Track ID</div><div className="detail-item__value">#{incident.worker_track_id} (session-local)</div></div>
+          <div className="detail-item">
+            <div className="detail-item__label">Violation / Equipment</div>
+            <div className="detail-item__value">
+              <Badge variant={incident.violation_type === "NO_HELMET" ? "danger" : "warning"}>{incident.violation_type}</Badge>
+              {" · "}{incident.equipment_type}
+            </div>
+          </div>
+          <div className="detail-item"><div className="detail-item__label">Lifecycle Status</div><div className="detail-item__value">{incident.lifecycle_status}</div></div>
+          <div className="detail-item"><div className="detail-item__label">Human Review Status</div><div className="detail-item__value">{incident.review_status}</div></div>
+          <div className="detail-item"><div className="detail-item__label">Confirmed Violation</div><div className="detail-item__value">{incident.confirmed_violation ? "Yes (Human confirmed)" : "No"}</div></div>
+          <div className="detail-item"><div className="detail-item__label">Video Timestamps</div><div className="detail-item__value">{incident.opened_at_seconds.toFixed(2)}s → {incident.closed_at_seconds != null ? `${incident.closed_at_seconds.toFixed(2)}s` : "OPEN"}</div></div>
+          <div className="detail-item"><div className="detail-item__label">Duration</div><div className="detail-item__value">{incident.duration_seconds != null ? formatDuration(incident.duration_seconds) : "—"}</div></div>
+          <div className="detail-item"><div className="detail-item__label">Peak Negative Evidence Ratio</div><div className="detail-item__value">{incident.peak_negative_ratio != null ? `${incident.peak_negative_ratio.toFixed(3)} (temporal ratio, not YOLO confidence)` : "Unavailable"}</div></div>
+          <div className="detail-item"><div className="detail-item__label">Negative Observations</div><div className="detail-item__value">{incident.negative_observations}</div></div>
+          <div className="detail-item"><div className="detail-item__label">Closure Reason</div><div className="detail-item__value">{incident.closure_reason || "—"}</div></div>
+          <div className="detail-item"><div className="detail-item__label">Origin Flags</div><div className="detail-item__value">{incident.is_mock ? "Mock adapter" : "Real pipeline"}{incident.is_synthetic ? " · Synthetic/Test" : ""}</div></div>
+          <div className="detail-item"><div className="detail-item__label">Reviewed By / Notes</div><div className="detail-item__value">{incident.reviewed_by ? `${incident.reviewed_by} (${formatDate(incident.reviewed_at)})` : "Pending"}{incident.review_notes ? ` · ${incident.review_notes}` : ""}</div></div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="stack">

@@ -4,10 +4,14 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 .venv/
+.venv-ai/
 venv/
+.coverage
+htmlcov/
 
 # Environment variables
 .env
+.env.local
 
 # IDE
 .vscode/
@@ -17,19 +21,25 @@ venv/
 .DS_Store
 Thumbs.db
 
-# AI datasets and model weights
+# AI datasets, model weights, and incoming package drop-in
 ai/datasets/*
 !ai/datasets/.gitkeep
 ai/models/*
 !ai/models/.gitkeep
+ai/computer_vision_v1.0.0/*
+!ai/computer_vision_v1.0.0/.gitkeep
+!ai/computer_vision_v1.0.0/README.md
 
-# Incidents
+# Incidents & runtime artifacts
 incidents/*
 !incidents/.gitkeep
+runtime/
+*.db
+*.sqlite
+*.sqlite3
+
+# Frontend build
+frontend/dist/
 
 # Logs
 *.log
-
-^X
-
-
