@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# Environment variables
+.env
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# AI datasets and model weights
+ai/datasets/*
+!ai/datasets/.gitkeep
+ai/models/*
+!ai/models/.gitkeep
+
+# Incidents
+incidents/*
+!incidents/.gitkeep
+
+# Logs
+*.log
+
+^X
+
+
