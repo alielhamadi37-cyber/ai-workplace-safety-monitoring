@@ -1,8 +1,9 @@
+import math
 from functools import lru_cache
 from pathlib import Path
 from typing import Optional
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -44,9 +45,30 @@ class Settings(BaseSettings):
     ai_upload_dir: Path = Field(default=PROJECT_ROOT / "runtime" / "uploads", alias="AI_UPLOAD_DIR")
     ai_max_upload_mb: int = Field(default=250, alias="AI_MAX_UPLOAD_MB")
     ai_max_video_seconds: float = Field(default=600.0, alias="AI_MAX_VIDEO_SECONDS")
-    ai_worker_idle_timeout_seconds: int = Field(default=300, alias="AI_WORKER_IDLE_TIMEOUT_SECONDS")
+    ai_worker_idle_timeout_seconds: int = Field(default=300, gt=0, alias="AI_WORKER_IDLE_TIMEOUT_SECONDS")
+    ai_worker_startup_timeout_seconds: float = Field(default=120.0, gt=0, alias="AI_WORKER_STARTUP_TIMEOUT_SECONDS")
+    ai_worker_processing_timeout_seconds: float = Field(default=3600.0, gt=0, alias="AI_WORKER_PROCESSING_TIMEOUT_SECONDS")
+    ai_video_transcode_timeout_seconds: float = Field(default=900.0, gt=0, alias="AI_VIDEO_TRANSCODE_TIMEOUT_SECONDS")
 
     auto_create_tables: bool = Field(default=False, alias="AUTO_CREATE_TABLES")
+
+    @field_validator("ai_processing_fps")
+    @classmethod
+    def validate_ai_processing_fps(cls, value: float) -> float:
+        if not math.isfinite(value) or not math.isclose(value, 5.0, rel_tol=0.0, abs_tol=1e-9):
+            raise ValueError("AI_PROCESSING_FPS is fixed at the validated 5.0 FPS.")
+        return value
+
+    @field_validator(
+        "ai_worker_startup_timeout_seconds",
+        "ai_worker_processing_timeout_seconds",
+        "ai_video_transcode_timeout_seconds",
+    )
+    @classmethod
+    def validate_finite_timeout(cls, value: float) -> float:
+        if not math.isfinite(value) or value <= 0:
+            raise ValueError("AI timeouts must be finite and greater than zero.")
+        return value
 
     # Mandatory prototype restrictions for EXP04 v1.0.0 (enforced regardless of external overrides)
     @property

@@ -24,6 +24,8 @@ def ingest_lifecycle_event(
     event_data: IncomingLifecycleEvent,
     *,
     is_mock: bool = False,
+    commit: bool = True,
+    original_payload: dict[str, Any] | None = None,
 ) -> EventIngestionResponse:
     """Ingest INCIDENT_OPENED or INCIDENT_CLOSED idempotently with session isolation."""
     settings = get_settings()
@@ -67,7 +69,7 @@ def ingest_lifecycle_event(
         )
 
     normalized_violation = normalize_violation_type(inc.violation_type)
-    raw_payload = event_data.model_dump(mode="json")
+    raw_payload = original_payload if original_payload is not None else event_data.model_dump(mode="json")
 
     if event_data.event_type == "INCIDENT_OPENED":
         existing_inc = (
@@ -208,8 +210,11 @@ def ingest_lifecycle_event(
         test_only=bool(event_data.test_only or is_synthetic),
     )
     db.add(lifecycle_event)
-    db.commit()
-    db.refresh(suspected)
+    if commit:
+        db.commit()
+        db.refresh(suspected)
+    else:
+        db.flush()
 
     return EventIngestionResponse(
         status="ingested",
@@ -257,11 +262,14 @@ def coerce_raw_event_payload(
     fallback_session_id: str,
     fallback_source_video: str,
     fallback_camera_id: str | None,
+    application_session_id: str | None = None,
 ) -> IncomingLifecycleEvent:
     """Normalize pipeline event payloads into IncomingLifecycleEvent."""
     payload = dict(raw_event)
     incident_block = dict(payload.get("incident") or {})
     incident_block.setdefault("session_id", fallback_session_id)
+    if application_session_id is not None:
+        incident_block["session_id"] = application_session_id
     incident_block.setdefault("source_video", fallback_source_video)
     if fallback_camera_id and not incident_block.get("camera_id"):
         incident_block["camera_id"] = fallback_camera_id

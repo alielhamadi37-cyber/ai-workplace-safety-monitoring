@@ -33,6 +33,7 @@ services:
       AI_MODEL_PATH: ${AI_MODEL_PATH:-/app/ai/computer_vision_v1.0.0/models/ppe_yolo11n_exp04_v1.0.0.pt}
       AI_DEVICE: ${AI_DEVICE:-cpu}
       AI_PROCESSING_FPS: ${AI_PROCESSING_FPS:-5}
+      AI_PYTHON_EXECUTABLE: ${AI_PYTHON_EXECUTABLE:-python}
       AI_INFERENCE_ENABLED: ${AI_INFERENCE_ENABLED:-false}
       AI_ALLOW_MOCK_INFERENCE: ${AI_ALLOW_MOCK_INFERENCE:-false}
       AI_OUTPUT_DIR: /app/runtime/runs

@@ -1,3 +1,5 @@
+import json
+from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, UploadFile
@@ -163,6 +165,57 @@ def download_annotated_video(
         media_type="video/mp4",
         filename=f"{session.job_id}_annotated{video_path.suffix}",
     )
+
+
+@router.get("/jobs/{job_id}/evidence")
+def get_processing_job_evidence_index(
+    job_id: str,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    session = _get_session_or_404(db, job_id)
+    job_dir = resolve_safe_path(settings.resolved_path(settings.ai_output_dir), session.job_id)
+    index_path = resolve_safe_path(job_dir, "evidence_index.json")
+    if not index_path.is_file():
+        raise HTTPException(status_code=404, detail="Evidence index is unavailable.")
+    return FileResponse(index_path, media_type="application/json", filename=f"{job_id}_evidence_index.json")
+
+
+@router.get("/jobs/{job_id}/evidence/{artifact_path:path}")
+def download_processing_job_evidence(
+    job_id: str,
+    artifact_path: str,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    session = _get_session_or_404(db, job_id)
+    job_dir = resolve_safe_path(settings.resolved_path(settings.ai_output_dir), session.job_id)
+    index_path = resolve_safe_path(job_dir, "evidence_index.json")
+    if not index_path.is_file():
+        raise HTTPException(status_code=404, detail="Evidence index is unavailable.")
+    try:
+        index = json.loads(index_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise HTTPException(status_code=500, detail="Stored evidence index is invalid.") from exc
+
+    allowed: set[str] = set()
+    def collect(value):
+        if isinstance(value, dict):
+            for item in value.values():
+                collect(item)
+        elif isinstance(value, list):
+            for item in value:
+                collect(item)
+        elif isinstance(value, str) and value.startswith("evidence/"):
+            allowed.add(value)
+    collect(index)
+    requested = f"evidence/{artifact_path}" if not artifact_path.startswith("evidence/") else artifact_path
+    if requested not in allowed:
+        raise HTTPException(status_code=404, detail="Evidence artifact is not indexed for this job.")
+    artifact = resolve_safe_path(job_dir, requested)
+    if not artifact.is_file():
+        raise HTTPException(status_code=404, detail="Evidence artifact could not be found.")
+    return FileResponse(artifact, filename=artifact.name)
 
 
 @router.get("/jobs/{job_id}/events", response_model=list[LifecycleEventResponse])

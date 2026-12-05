@@ -21,14 +21,55 @@ htmlcov/
 .DS_Store
 Thumbs.db
 
-# AI datasets, model weights, and incoming package drop-in
+# Dataset/model/evidence assets are private unless redistribution is approved.
 ai/datasets/*
 !ai/datasets/.gitkeep
 ai/models/*
 !ai/models/.gitkeep
+*.pt
+*.pth
+*.onnx
+*.engine
+
+# Drop-in package is deny-by-default. Allow reviewed source, configuration,
+# contracts and documentation; keep weights, datasets and run outputs excluded.
 ai/computer_vision_v1.0.0/*
 !ai/computer_vision_v1.0.0/.gitkeep
 !ai/computer_vision_v1.0.0/README.md
+!ai/computer_vision_v1.0.0/INTEGRATION.md
+!ai/computer_vision_v1.0.0/INSTALLATION.md
+!ai/computer_vision_v1.0.0/requirements.txt
+!ai/computer_vision_v1.0.0/requirements-dev.txt
+!ai/computer_vision_v1.0.0/computer_vision/
+ai/computer_vision_v1.0.0/computer_vision/*
+!ai/computer_vision_v1.0.0/computer_vision/**/
+!ai/computer_vision_v1.0.0/computer_vision/**/*.py
+!ai/computer_vision_v1.0.0/computer_vision/*.py
+!ai/computer_vision_v1.0.0/configs/
+ai/computer_vision_v1.0.0/configs/*
+!ai/computer_vision_v1.0.0/configs/**/
+!ai/computer_vision_v1.0.0/configs/**/*.yaml
+!ai/computer_vision_v1.0.0/configs/**/*.yml
+!ai/computer_vision_v1.0.0/configs/**/*.json
+!ai/computer_vision_v1.0.0/configs/*.yaml
+!ai/computer_vision_v1.0.0/configs/*.yml
+!ai/computer_vision_v1.0.0/configs/*.json
+!ai/computer_vision_v1.0.0/contracts/
+ai/computer_vision_v1.0.0/contracts/*
+!ai/computer_vision_v1.0.0/contracts/**/
+!ai/computer_vision_v1.0.0/contracts/**/*.md
+!ai/computer_vision_v1.0.0/contracts/**/*.yaml
+!ai/computer_vision_v1.0.0/contracts/**/*.yml
+!ai/computer_vision_v1.0.0/contracts/**/*.json
+!ai/computer_vision_v1.0.0/contracts/*.md
+!ai/computer_vision_v1.0.0/contracts/*.yaml
+!ai/computer_vision_v1.0.0/contracts/*.yml
+!ai/computer_vision_v1.0.0/contracts/*.json
+!ai/computer_vision_v1.0.0/tests/
+ai/computer_vision_v1.0.0/tests/*
+!ai/computer_vision_v1.0.0/tests/**/
+!ai/computer_vision_v1.0.0/tests/**/*.py
+!ai/computer_vision_v1.0.0/tests/*.py
 
 # Incidents & runtime artifacts
 incidents/*

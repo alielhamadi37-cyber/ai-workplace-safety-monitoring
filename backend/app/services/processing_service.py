@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import json
+import math
 import shutil
+import subprocess
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -81,11 +84,8 @@ async def create_processing_job(
     svc = inference_service or get_inference_service()
 
     fps = float(processing_fps if processing_fps is not None else cfg.ai_processing_fps)
-    if fps <= 0 or fps > 60:
-        raise HTTPException(
-            status_code=422,
-            detail="processing_fps must be between 0 (exclusive) and 60.",
-        )
+    if not math.isfinite(fps) or not math.isclose(fps, 5.0, rel_tol=0.0, abs_tol=1e-9):
+        raise HTTPException(status_code=422, detail="EXP04 processing_fps is fixed at 5.0.")
 
     # Resolve adapter before accepting the job so unavailable real inference fails fast (503).
     try:
@@ -156,6 +156,106 @@ async def create_processing_job(
     db.commit()
     db.refresh(session)
     return session
+
+
+_EVIDENCE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".json", ".txt"}
+
+
+def _copy_evidence_index(run_dir: Path, job_dir: Path, provided_index: Any = None) -> list[str]:
+    index_path = run_dir / "evidence_index.json"
+    if provided_index is None:
+        if not index_path.is_file():
+            return []
+        try:
+            provided_index = json.loads(index_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise InferenceExecutionError("Pipeline evidence index is invalid.") from exc
+    copied: dict[str, str] = {}
+
+    def visit(value: Any) -> Any:
+        if isinstance(value, dict):
+            return {key: visit(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [visit(item) for item in value]
+        if not isinstance(value, str):
+            return value
+        candidate_value = Path(value)
+        if candidate_value.is_absolute():
+            try:
+                relative = candidate_value.resolve().relative_to(run_dir.resolve())
+            except ValueError:
+                return None
+        else:
+            try:
+                safe_candidate = resolve_safe_path(run_dir, value)
+                relative = safe_candidate.relative_to(run_dir.resolve())
+            except (HTTPException, ValueError):
+                return value
+        source = (run_dir / relative).resolve()
+        if not source.is_file() or source.suffix.lower() not in _EVIDENCE_SUFFIXES:
+            return value
+        safe_relative = relative.as_posix()
+        destination = (job_dir / "evidence" / relative).resolve()
+        if not destination.is_relative_to(job_dir.resolve()):
+            return None
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, destination)
+        output_ref = f"evidence/{safe_relative}"
+        copied[value] = output_ref
+        return output_ref
+
+    safe_index = visit(provided_index)
+    job_dir.mkdir(parents=True, exist_ok=True)
+    (job_dir / "evidence_index.json").write_text(json.dumps(safe_index, ensure_ascii=False, indent=2), encoding="utf-8")
+    return sorted(set(copied.values()))
+
+
+def _browser_compatible_video(source: Path, job_dir: Path, timeout_seconds: float = 900.0) -> Path:
+    ffmpeg = shutil.which("ffmpeg")
+    ffprobe = shutil.which("ffprobe")
+    if source.suffix.lower() == ".mp4" and ffprobe:
+        try:
+            probe = subprocess.run(
+                [
+                    ffprobe, "-v", "error", "-select_streams", "v:0",
+                    "-show_entries", "stream=codec_name,pix_fmt", "-of", "json",
+                    str(source),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=min(timeout_seconds, 30.0),
+                check=False,
+            )
+            probe_data = json.loads(probe.stdout) if probe.returncode == 0 else {}
+            streams = probe_data.get("streams", []) if isinstance(probe_data, dict) else []
+            if streams and streams[0].get("codec_name") == "h264" and streams[0].get("pix_fmt") == "yuv420p":
+                return source
+        except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError, AttributeError):
+            pass
+    if not ffmpeg:
+        raise InferenceExecutionError(
+            "FFmpeg is required to produce browser-compatible H.264 video."
+        )
+    target = job_dir / f"{source.stem}_browser_h264.mp4"
+    try:
+        completed = subprocess.run(
+            [
+                ffmpeg, "-nostdin", "-y", "-i", str(source), "-an",
+                "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                "-movflags", "+faststart", str(target),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=timeout_seconds,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        target.unlink(missing_ok=True)
+        raise InferenceExecutionError("Could not produce browser-compatible H.264 video.") from exc
+    if completed.returncode != 0 or not target.is_file() or target.stat().st_size == 0:
+        target.unlink(missing_ok=True)
+        raise InferenceExecutionError("Could not produce browser-compatible H.264 video.")
+    return target
 
 
 def _store_observations(
@@ -248,44 +348,74 @@ def execute_processing_job(
             output_dir=output_base,
         )
 
-        # Safely register annotated video inside output_base without exposing local paths
+        job_out_dir = resolve_safe_path(output_base, session.job_id)
+        job_out_dir.mkdir(parents=True, exist_ok=True)
+        session_output_dir = resolve_safe_path(output_base, session.session_id)
+        run_dir = Path(result.get("run_dir") or job_out_dir).resolve()
+        authorized_run_roots = (job_out_dir.resolve(), session_output_dir.resolve())
+        if not any(run_dir.is_relative_to(root) for root in authorized_run_roots):
+            raise InferenceExecutionError("Pipeline output directory escaped the authorized job root.")
+        evidence_refs = _copy_evidence_index(run_dir, job_out_dir, result.get("evidence_index"))
+
         annotated_relpath: Optional[str] = None
         raw_video_out = result.get("video_path")
         if raw_video_out:
             candidate = Path(raw_video_out).resolve()
-            resolved_out_base = output_base.resolve()
-            if candidate.is_file():
-                if candidate.is_relative_to(resolved_out_base):
-                    annotated_relpath = candidate.relative_to(resolved_out_base).as_posix()
-                else:
-                    # Copy into controlled job directory if pipeline wrote elsewhere
-                    job_out_dir = (resolved_out_base / session.job_id).resolve()
-                    job_out_dir.mkdir(parents=True, exist_ok=True)
-                    dest = job_out_dir / candidate.name
-                    shutil.copy2(candidate, dest)
-                    annotated_relpath = dest.relative_to(resolved_out_base).as_posix()
+            if not candidate.is_relative_to(run_dir) or not candidate.is_file():
+                raise InferenceExecutionError("Annotated video is outside the authorized pipeline run directory.")
+            controlled_video = job_out_dir / candidate.name
+            if candidate != controlled_video:
+                shutil.copy2(candidate, controlled_video)
+            playable_video = (
+                controlled_video
+                if adapter.is_mock
+                else _browser_compatible_video(
+                    controlled_video, job_out_dir, cfg.ai_video_transcode_timeout_seconds
+                )
+            )
+            annotated_relpath = playable_video.relative_to(output_base.resolve()).as_posix()
 
         # Store frame observations
         observations = result.get("observations") or []
         _store_observations(db, session.session_id, observations)
 
-        # Ingest lifecycle events idempotently via the unified ingestion contract
+        # Keep the package's session/event payload for traceability while mapping
+        # every persisted record to this application's processing session.
         for raw_event in result.get("events") or []:
+            original_event = dict(raw_event)
+            original_incident = dict(original_event.get("incident") or {})
+            pipeline_session_id = original_incident.get("session_id")
             event_model = coerce_raw_event_payload(
-                raw_event,
+                original_event,
                 fallback_session_id=session.session_id,
                 fallback_source_video=session.source_video,
                 fallback_camera_id=session.camera_id,
+                application_session_id=session.session_id,
             )
-            ingest_lifecycle_event(db, event_model, is_mock=adapter.is_mock)
+            if event_model.incident.evidence_references is not None:
+                event_model.incident.evidence_references = {
+                    "index_url": f"/processing/jobs/{session.job_id}/evidence" if evidence_refs else None,
+                    "artifacts": evidence_refs,
+                }
+            ingest_lifecycle_event(
+                db,
+                event_model,
+                is_mock=adapter.is_mock,
+                commit=False,
+                original_payload={
+                    "pipeline_session_id": pipeline_session_id,
+                    "event": original_event,
+                },
+            )
 
-        # Refresh after event ingestion commits
-        db.refresh(session)
         existing_meta = dict(session.summary_stats or {})
         model_summary = dict(result.get("summary") or {})
+        if not adapter.is_mock and "source_complete" not in model_summary:
+            raise InferenceExecutionError("EXP04 summary omitted source_complete.")
         model_summary["is_mock"] = bool(result.get("is_mock", adapter.is_mock))
         model_summary["inference_mode"] = result.get("inference_mode", adapter.mode_name)
         model_summary["latency_summary"] = result.get("latency_summary")
+        model_summary["pipeline_session_ids"] = result.get("pipeline_session_ids", [])
         if "video_metadata" in existing_meta:
             model_summary["video_metadata"] = existing_meta["video_metadata"]
 
@@ -301,9 +431,16 @@ def execute_processing_job(
             "events": f"/processing/jobs/{session.job_id}/events",
             "incidents": f"/processing/jobs/{session.job_id}/incidents",
             "frames": f"/processing/jobs/{session.job_id}/frames",
+            "evidence": f"/processing/jobs/{session.job_id}/evidence" if evidence_refs else None,
         }
-        session.source_completion_status = "COMPLETED"
-        session.status = "COMPLETED"
+        source_complete_value = model_summary.get("source_complete", True)
+        if not isinstance(source_complete_value, bool):
+            raise InferenceExecutionError("Pipeline summary source_complete must be a boolean.")
+        source_complete = source_complete_value
+        session.source_completion_status = "COMPLETED" if source_complete else "INCOMPLETE"
+        session.status = "COMPLETED" if source_complete else "FAILED"
+        if not source_complete:
+            session.error_message = "Source video processing was incomplete; results require review."
         session.completed_at = datetime.now(timezone.utc)
         db.commit()
 

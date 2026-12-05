@@ -45,7 +45,7 @@ function VideoProcessingPanel({ cameras = [] }) {
 
   const [file, setFile] = useState(null);
   const [cameraId, setCameraId] = useState(cameras[0]?.id || "CAM-01");
-  const [processingFps, setProcessingFps] = useState("5");
+  const processingFps = "5";
   const [inferenceMode, setInferenceMode] = useState("auto");
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
@@ -224,15 +224,15 @@ function VideoProcessingPanel({ cameras = [] }) {
             </label>
 
             <label className="field">
-              <span className="field__label">Processing FPS</span>
+              <span className="field__label">Processing FPS (validated)</span>
               <input
                 className="input"
                 type="number"
-                min="1"
-                max="30"
-                step="0.5"
+                min="5"
+                max="5"
+                step="1"
                 value={processingFps}
-                onChange={(e) => setProcessingFps(e.target.value)}
+                readOnly
               />
             </label>
 
@@ -397,7 +397,7 @@ function VideoProcessingPanel({ cameras = [] }) {
                 <div className="table-wrap">
                   <table className="data-table">
                     <thead>
-                      <tr><th>Incident</th><th>Track</th><th>Violation</th><th>Lifecycle</th><th>Review</th><th>Video Window</th></tr>
+                      <tr><th>Incident</th><th>Track</th><th>Violation</th><th>Lifecycle</th><th>Review</th><th>Video Window</th><th>Evidence</th></tr>
                     </thead>
                     <tbody>
                       {jobIncidents.map((inc) => (
@@ -413,6 +413,11 @@ function VideoProcessingPanel({ cameras = [] }) {
                           <td>
                             {inc.opened_at_seconds.toFixed(1)}s → {inc.closed_at_seconds != null ? `${inc.closed_at_seconds.toFixed(1)}s` : "OPEN"}
                             {inc.duration_seconds != null ? ` (${formatDuration(inc.duration_seconds)})` : ""}
+                          </td>
+                          <td>
+                            {inc.evidence_references?.index_url ? (
+                              <a href={getApiUrl(inc.evidence_references.index_url)} target="_blank" rel="noreferrer">Open evidence index</a>
+                            ) : "?"}
                           </td>
                         </tr>
                       ))}
