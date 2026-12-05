@@ -72,9 +72,9 @@ The repository contains a legacy `computer_vision/` directory at the root. To pr
    ```text
    ai/computer_vision_v1.0.0/
    ```
-2. `backend/app/services/inference_service.py` launches `backend/app/workers/inference_worker.py` as a **persistent isolated subprocess** (using `AI_PYTHON_EXECUTABLE` if configured, or `sys.executable`) with `PYTHONPATH` restricted to `AI_PACKAGE_DIR` and repository root removed from `sys.path`.
+2. `backend/app/services/inference_service.py` launches `backend/app/workers/inference_worker.py` as a **persistent isolated subprocess** (using `AI_PYTHON_EXECUTABLE` if configured, or `sys.executable`) with `PYTHONPATH` restricted to `AI_PACKAGE_DIR` and repository root removed from `sys.path`. The worker reserves stdout for newline-delimited protocol JSON, redirects Python stdout diagnostics to stderr, drains stderr continuously, and enforces bounded startup and processing timeouts.
 3. `PPEPipeline` is loaded **once** per worker lifecycle and kept resident across jobs, protected by a serialization lock so concurrent HTTP requests do not corrupt tracking state or overload GPU memory.
-4. `Path` objects and `pandas.DataFrame` (`latency_df`) outputs are converted into JSON-safe structures inside the worker before returning to FastAPI.
+4. `Path` objects and `pandas.DataFrame` (`latency_df`) outputs are converted into JSON-safe structures inside the worker before returning to FastAPI. The application session ID is applied to persisted events, incidents, and frame observations; original pipeline event payloads and pipeline session IDs remain stored for traceability.
 5. Mock inference (`MockInferenceAdapter`) is strictly opt-in (`AI_ALLOW_MOCK_INFERENCE=true` + `inference_mode=mock`). Requests for `real` or `auto` return HTTP `503` when the AI package or checkpoint is absent—never silently falling back to mock.
 
 ### Expected Public Interface (`computer_vision_v1.0.0`)
@@ -84,6 +84,7 @@ from computer_vision import PPEPipeline
 
 pipeline = PPEPipeline(
     package_root="/path/to/computer_vision_v1.0.0",
+    model_path="/path/to/ppe_yolo11n_exp04_v1.0.0.pt",
     device="auto",
     output_dir="/path/to/runs",
 )
@@ -95,7 +96,9 @@ result = pipeline.process_video(
 )
 ```
 
-Expected keys in `result`: `summary`, `run_dir`, `video_path`, `latency_df`, `incidents`, `events` (and optional `observations` for paginated frame persistence).
+The validated `result` contains exactly: `summary`, `run_dir`, `video_path`, `latency_df`, `incidents`, and `events`. It does not contain `observations`. The adapter reads `run_dir/frame_records.json` and persists one database frame observation per worker record, using temporal helmet, vest, and overall decision states. `UNKNOWN` remains `UNKNOWN`, and absent confidence values remain null. A missing or malformed frame-record file fails the job rather than returning an empty success.
+
+The pipeline summary uses `temporal_state_distribution` and `raw_state_distribution` dictionaries keyed by `COMPLIANT`, `UNKNOWN`, and `SUSPECTED_VIOLATION`. The frontend consumes those distributions; a missing count is shown as zero only when its corresponding distribution exists. Real inference requires the summary's `source_complete` field, and incomplete decoding is stored as a failed job with `source_completion_status=INCOMPLETE`.
 
 ---
 
@@ -149,15 +152,19 @@ Legacy endpoints (`/incidents/`, `/incidents/stats`, `DELETE /incidents/{inciden
 ## 7. Step-by-Step Installation Instructions for Person 1
 
 1. Extract the validated `computer_vision_v1.0.0` ZIP directly into `ai/computer_vision_v1.0.0/` so `ai/computer_vision_v1.0.0/computer_vision/pipeline.py` and `ai/computer_vision_v1.0.0/models/ppe_yolo11n_exp04_v1.0.0.pt` exist.
-2. Create an isolated AI virtual environment (Python 3.13.16 recommended) and install `torch`/`torchvision` + `requirements-ai.txt`:
+2. Create an isolated AI virtual environment with the validated Python 3.13.16 runtime, then install exactly one PyTorch build followed by the pinned AI requirements:
    ```powershell
-   python -m venv .venv-ai
+   py -3.13 -m venv .venv-ai
    .venv-ai\Scripts\Activate.ps1
-   # Choose GPU (CUDA 13.0) or CPU PyTorch build:
-   pip install torch==2.14.1+cu130 torchvision==0.29.1+cu130 --index-url https://download.pytorch.org/whl/cu130
-   pip install -r requirements-ai.txt
-   pip check
+   # CPU:
+   python -m pip install torch==2.14.1+cpu torchvision==0.29.1+cpu --index-url https://download.pytorch.org/whl/cpu
+   # OR GPU (CUDA 13.0; requires compatible NVIDIA driver/runtime):
+   python -m pip install torch==2.14.1+cu130 torchvision==0.29.1+cu130 --index-url https://download.pytorch.org/whl/cu130
+   # Install the remaining pinned dependencies (includes opencv-python 4.14.0.94):
+   python -m pip install -r requirements-ai.txt
+   python -m pip check
    ```
+   `opencv-python` is the pip distribution name and its pinned wheel version is `4.14.0.94`; `cv2.__version__` reports the OpenCV library version (`4.14.0`), not the wheel version. Do not install `opencv-python-headless` or another OpenCV distribution into the same environment.
 3. Rerun the original 49 AI package pytest tests inside `ai/computer_vision_v1.0.0/` without modifying assertions:
    ```powershell
    pytest ai/computer_vision_v1.0.0/tests
@@ -169,5 +176,43 @@ Legacy endpoints (`/incidents/`, `/incidents/stats`, `DELETE /incidents/{inciden
    AI_PYTHON_EXECUTABLE=./.venv-ai/Scripts/python.exe
    AI_INFERENCE_ENABLED=true
    AI_ALLOW_MOCK_INFERENCE=false
+   AI_PROCESSING_FPS=5
+   AI_WORKER_STARTUP_TIMEOUT_SECONDS=120
+   AI_WORKER_PROCESSING_TIMEOUT_SECONDS=3600
    ```
-5. Verify `/model/health` returns `"status": "ready"` and test uploading `test_videos/chantier.mp4` through **Processed-video mode** in the frontend or `POST /processing/jobs`.
+5. Install FFmpeg and make `ffmpeg` (and preferably `ffprobe`) available on `PATH`. Real annotated output is inspected for browser-compatible H.264/yuv420p; other codecs are transcoded to H.264 MP4. A failed or unavailable required transcode fails the job instead of silently publishing an incompatible video.
+6. Verify `/model/health` returns `"status": "ready"` only after the worker initialization handshake and `model_info()` verification succeed. Submit `test_videos/chantier.mp4` through **Processed-video mode** or `POST /processing/jobs` at exactly `5 FPS`.
+
+### Docker runtime
+
+The backend image uses `/usr/local/bin/python` (also resolved by the Compose default `AI_PYTHON_EXECUTABLE=python`) unless `AI_PYTHON_EXECUTABLE` is configured explicitly. The isolated AI interpreter must have the selected CPU/GPU PyTorch build and `requirements-ai.txt` installed; setting the variable to a missing executable makes real inference unavailable. For a separate interpreter in a custom image, set it to its absolute container path, for example `/opt/ai-venv/bin/python`. The package mount remains read-only. Docker GPU passthrough and a GPU-enabled image must be configured by the deployment operator; this repository does not claim that GPU inference has been exercised.
+
+### Version-control and redistribution strategy
+
+`.gitignore` uses a deny-by-default rule for `ai/computer_vision_v1.0.0/`. It allows only reviewed Python source/tests, selected configuration formats (`.yaml`, `.yml`, `.json`), and named documentation files. Model weights (`.pt`, `.pth`, `.onnx`, `.engine`), datasets, local runs, uploads, generated evidence, and incident artifacts remain excluded. Do not use `git add -f` to bypass these rules. Before adding any Person 1 source, configuration, or documentation, confirm that it is authorized for this repository; keep checkpoints, datasets, and private evidence out unless redistribution rights are explicitly confirmed.
+
+### PostgreSQL migration regression
+
+The PostgreSQL test uses `TEST_POSTGRES_ADMIN_URL` only to create and drop a uniquely named disposable database. Use an isolated PostgreSQL 16 instance and a role with `CREATEDB`:
+
+```powershell
+docker run --rm --detach --name exp04-pg-test `
+  -e POSTGRES_USER=exp04_test_user `
+  -e POSTGRES_PASSWORD=exp04_test_password `
+  -e POSTGRES_DB=postgres `
+  -p 127.0.0.1:55439:5432 postgres:16
+$env:TEST_POSTGRES_ADMIN_URL = "postgresql+psycopg://exp04_test_user:exp04_test_password@127.0.0.1:55439/postgres"
+.\.venv\Scripts\python.exe -m unittest backend.tests.test_postgres_migrations -v
+Remove-Item Env:\TEST_POSTGRES_ADMIN_URL
+docker stop exp04-pg-test
+```
+
+The test covers migration upgrade/downgrade and preservation of legacy incident rows, real-format opening/closing events, duplicate ingestion, session remapping, and transaction rollback after a partial ingestion.
+
+### Verification status and limitations
+
+The clean CPU dependency installation completed in a fresh Windows virtual environment using Python 3.12.10. Installed key versions were `torch==2.14.1+cpu`, `torchvision==0.29.1+cpu`, `ultralytics==8.4.220`, `numpy==2.4.6`, `pandas==2.2.3`, `opencv-python==4.14.0.94`, and `pytest==8.4.2`. `cv2.__version__` reported `4.14.0`; pip metadata reported the distinct distribution version `4.14.0.94`. Exactly one OpenCV distribution was present, and `pip check` returned `No broken requirements found.` The validated release's Python 3.13.16 environment was not available on this host, so that exact interpreter has not been re-tested here.
+
+The CPU installation command above was executed successfully. The GPU package index exposed the documented `torch==2.14.1+cu130` and `torchvision==0.29.1+cu130` wheels, but GPU installation/inference was not run. Backend tests passed (20 tests); the PostgreSQL 16 isolated migration test passed (1 test); frontend tests passed (3 tests); and the Vite production build completed.
+
+The AI package directory currently contains only its placeholder and README; the validated EXP04 package and checkpoint are not installed. Therefore, worker protocol, model verification, and frame extraction have regression coverage with a fake `PPEPipeline`, but **actual EXP04 inference has not been installed or run**. The original 49 package tests could not be run without the package.

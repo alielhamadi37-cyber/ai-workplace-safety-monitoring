@@ -1,5 +1,6 @@
 from datetime import datetime
 from typing import Any, Literal, Optional
+import math
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 

@@ -1,13 +1,16 @@
+import hashlib
 import io
 import os
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 import cv2
 import numpy as np
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
@@ -20,9 +23,11 @@ if str(REPO_ROOT) not in sys.path:
 
 from app.config import Settings  # noqa: E402
 from app.database import Base, get_db  # noqa: E402
+from app.models.ai_monitoring import FrameObservation, IncidentLifecycleEvent, ProcessingSession, SuspectedIncident  # noqa: E402
 from app.main import app  # noqa: E402
 from app.services.inference_service import (  # noqa: E402
     BaseInferenceAdapter,
+    EXP04_MODEL_SPEC,
     InferenceExecutionError,
     InferenceService,
     reset_inference_service,
@@ -30,6 +35,9 @@ from app.services.inference_service import (  # noqa: E402
 from app.routes.model import get_inference_service as route_get_inf  # noqa: E402
 from app.config import get_settings  # noqa: E402
 from app.services.video_validation import resolve_safe_path  # noqa: E402
+from app.services.frame_records import load_frame_records, observations_from_frame_records  # noqa: E402
+from app.services.event_ingestion_service import coerce_raw_event_payload, ingest_lifecycle_event  # noqa: E402
+from app.services.processing_service import _browser_compatible_video, execute_processing_job  # noqa: E402
 from fastapi import HTTPException  # noqa: E402
 from computer_vision.violations.violation_detector import ViolationDetector  # noqa: E402
 
@@ -51,6 +59,17 @@ class FailingAdapter(BaseInferenceAdapter):
 
     def process_video(self, **kwargs):
         raise InferenceExecutionError("Simulated CUDA OOM during inference")
+
+
+class FixedResultAdapter(BaseInferenceAdapter):
+    is_mock = True
+    mode_name = "mock"
+
+    def __init__(self, result):
+        self.result = result
+
+    def process_video(self, **kwargs):
+        return self.result
 
 
 class TestAIIntegrationBackend(unittest.TestCase):
@@ -456,38 +475,46 @@ class TestAIIntegrationBackend(unittest.TestCase):
         stub_pkg = self.tmp_path / "computer_vision_v1.0.0"
         (stub_pkg / "computer_vision").mkdir(parents=True, exist_ok=True)
         (stub_pkg / "models").mkdir(parents=True, exist_ok=True)
+        (stub_pkg / "configs").mkdir(parents=True, exist_ok=True)
         stub_pt = stub_pkg / "models" / "ppe_yolo11n_exp04_v1.0.0.pt"
         stub_pt.write_bytes(b"stub")
+        config_path = stub_pkg / "configs" / "exp04.yaml"
+        config_path.write_text("release: test-fixture\n", encoding="utf-8")
+        model_sha = hashlib.sha256(stub_pt.read_bytes()).hexdigest()
+        config_sha = hashlib.sha256(config_path.read_bytes()).hexdigest()
         (stub_pkg / "computer_vision" / "__init__.py").write_text(
             "from .pipeline import PPEPipeline\n__all__ = ['PPEPipeline']\n",
             encoding="utf-8",
         )
-        (stub_pkg / "computer_vision" / "pipeline.py").write_text(
+        pipeline_source = (
             "from pathlib import Path\n"
+            "import json\n"
+            "import os, time\n"
             "class PPEPipeline:\n"
             "    init_count = 0\n"
-            "    def __init__(self, package_root, device='auto', output_dir='runs'):\n"
+            "    def __init__(self, package_root, model_path, device='auto', output_dir='runs'):\n"
+            "        print('initializing EXP04 model')\n"
+            "        if os.environ.get('FAKE_EXP04_INIT_FAIL'): raise RuntimeError('simulated model initialization failure')\n"
+            "        time.sleep(float(os.environ.get('FAKE_EXP04_INIT_DELAY', '0')))\n"
             "        PPEPipeline.init_count += 1\n"
             "        self.package_root = Path(package_root)\n"
+            "        self.model_path = Path(model_path)\n"
             "        self.device = device\n"
             "        self.output_dir = Path(output_dir)\n"
             "    def model_info(self):\n"
-            "        return {'model_id': 'EXP04', 'device': 'cpu', 'init_count': PPEPipeline.init_count}\n"
+            "        print('model metadata ready')\n"
+            "        return {'model_id':'EXP04','model_version':'1.0.0','device':'cpu','checkpoint_sha256':'__MODEL_SHA__','configuration_sha256':'__CONFIG_SHA__','class_mapping':{0:'helmet',1:'no-helmet',2:'no-vest',3:'person',4:'vest'}}\n"
             "    def process_video(self, video_path, processing_fps=5.0, save_video=True):\n"
+            "        for _ in range(1000): print('processing frame 1/1 ' + 'progress ' * 32)\n"
+            "        if Path(video_path).name == 'slow.mp4': time.sleep(1.0)\n"
             "        run_dir = self.output_dir / 'stub_run'\n"
             "        run_dir.mkdir(parents=True, exist_ok=True)\n"
             "        out_vid = run_dir / 'annotated.mp4'\n"
             "        out_vid.write_bytes(Path(video_path).read_bytes())\n"
-            "        return {\n"
-            "            'summary': {'processed_frames': 5, 'init_count': PPEPipeline.init_count},\n"
-            "            'run_dir': run_dir,\n"
-            "            'video_path': out_vid,\n"
-            "            'latency_df': [{'frame': 0, 'ms': 12.5}],\n"
-            "            'incidents': [],\n"
-            "            'events': [],\n"
-            "        }\n",
-            encoding="utf-8",
-        )
+            "        (run_dir / 'frame_records.json').write_text(json.dumps([{'source_frame':0,'processed_frame':0,'timestamp_seconds':0.0,'workers':[{'track_id':3,'bbox':[1,2,30,40],'confidence':0.8,'raw_ppe_states':{'helmet':'PRESENT','vest':'UNKNOWN'},'temporal_helmet_state':'PRESENT','temporal_vest_state':'UNKNOWN','temporal_overall_state':'UNKNOWN'}]}]))\n"
+            "        return {'summary':{'processed_frames':1,'worker_observations':1,'distinct_track_ids':[3],'raw_state_distribution':{},'temporal_state_distribution':{'UNKNOWN':1},'suspected_incidents':0,'lifecycle_events':0,'confirmed_violations':0,'source_complete':True,'end_to_end_fps':5.0,'real_time_factor':1.0,'latency':{},'model_id':'EXP04','model_version':'1.0.0','checkpoint_sha256':'__MODEL_SHA__','configuration_sha256':'__CONFIG_SHA__'},'run_dir':run_dir,'video_path':out_vid,'latency_df':[],'incidents':[],'events':[]}\n"
+        ).replace("__MODEL_SHA__", model_sha).replace("__CONFIG_SHA__", config_sha)
+        (stub_pkg / "computer_vision" / "pipeline.py").write_text(pipeline_source, encoding="utf-8")
 
         worker_settings = self.settings.model_copy(
             update={
@@ -497,10 +524,14 @@ class TestAIIntegrationBackend(unittest.TestCase):
                 "ai_allow_mock_inference": False,
             }
         )
+        expected_hash_patch = patch.dict(EXP04_MODEL_SPEC, {"expected_model_sha256": model_sha, "expected_config_sha256": config_sha})
+        expected_hash_patch.start()
         worker_svc = InferenceService(worker_settings)
         try:
             vid = _make_sample_mp4(self.tmp_path / "worker_test.mp4")
             adapter = worker_svc.resolve_adapter("real")
+            self.assertEqual(worker_svc.get_model_health().status, "degraded")
+            self.assertFalse(worker_svc.get_model_health().real_inference_available)
             res1 = adapter.process_video(
                 video_path=vid,
                 session_id="s1",
@@ -519,13 +550,329 @@ class TestAIIntegrationBackend(unittest.TestCase):
                 save_video=True,
                 output_dir=self.output_dir,
             )
-            # Persistent worker initializes PPEPipeline once across jobs
-            self.assertEqual(res1["summary"]["init_count"], 1)
-            self.assertEqual(res2["summary"]["init_count"], 1)
+            # Progress prints never corrupt the JSON protocol; state is extracted from frame_records.
+            self.assertEqual(res1["summary"]["processed_frames"], 1)
+            self.assertEqual(res2["summary"]["processed_frames"], 1)
+            self.assertEqual(res1["observations"][0]["worker_track_id"], 3)
+            self.assertEqual(res1["observations"][0]["worker_state"], "UNKNOWN")
+            self.assertIsNone(res1["observations"][0]["helmet_confidence"])
+            self.assertNotEqual(res1["run_dir"], res2["run_dir"])
+            self.assertTrue(worker_svc.real_adapter.is_initialized())
+            self.assertTrue(worker_svc.get_model_health().real_inference_available)
             self.assertFalse(res1["is_mock"])
+
+            slow = self.tmp_path / "slow.mp4"
+            slow.write_bytes(b"slow-input")
+            worker_svc.settings.ai_worker_processing_timeout_seconds = 0.1
+            with self.assertRaises(InferenceExecutionError):
+                adapter.process_video(
+                    video_path=slow, session_id="slow-session", camera_id=None,
+                    source_video="slow.mp4", processing_fps=5.0, save_video=False,
+                    output_dir=self.output_dir,
+                )
+            self.assertFalse(worker_svc.real_adapter.is_initialized())
+
+            startup_settings = worker_settings.model_copy(update={"ai_worker_startup_timeout_seconds": 0.05})
+            startup_service = InferenceService(startup_settings)
+            os.environ["FAKE_EXP04_INIT_DELAY"] = "0.5"
+            try:
+                with self.assertRaises(InferenceExecutionError):
+                    startup_service.real_adapter.process_video(
+                        video_path=vid, session_id="startup-timeout", camera_id=None,
+                        source_video="worker_test.mp4", processing_fps=5.0,
+                        save_video=False, output_dir=self.output_dir,
+                    )
+            finally:
+                os.environ.pop("FAKE_EXP04_INIT_DELAY", None)
+                startup_service.shutdown()
+
+            failure_service = InferenceService(worker_settings)
+            os.environ["FAKE_EXP04_INIT_FAIL"] = "1"
+            try:
+                with self.assertRaises(InferenceExecutionError):
+                    failure_service.real_adapter.process_video(
+                        video_path=vid, session_id="startup-failure", camera_id=None,
+                        source_video="worker_test.mp4", processing_fps=5.0,
+                        save_video=False, output_dir=self.output_dir,
+                    )
+                self.assertTrue(failure_service.real_adapter.initialization_error)
+                self.assertFalse(failure_service.real_adapter.is_initialized())
+            finally:
+                os.environ.pop("FAKE_EXP04_INIT_FAIL", None)
+                failure_service.shutdown()
         finally:
             worker_svc.shutdown()
+            expected_hash_patch.stop()
 
+    def test_10_exp04_frame_records_fixture_preserves_temporal_unknown(self):
+        fixture = BACKEND_DIR / "tests" / "fixtures" / "frame_records_sample.json"
+        import json
+        records = json.loads(fixture.read_text(encoding="utf-8"))
+        observations = observations_from_frame_records(records)
+        self.assertEqual(len(observations), 1)
+        self.assertEqual(observations[0]["frame_index"], 10)
+        self.assertEqual(observations[0]["worker_track_id"], 7)
+        self.assertEqual(observations[0]["worker_state"], "UNKNOWN")
+        self.assertEqual(observations[0]["helmet_state"], "PRESENT")
+        self.assertEqual(observations[0]["vest_state"], "UNKNOWN")
+        self.assertIsNone(observations[0]["vest_confidence"])
+        self.assertEqual(observations[0]["raw_observation"]["frame"]["raw_detection_count"], 4)
+        self.assertEqual(observations[0]["raw_observation"]["worker"]["track_id"], 7)
+
+    def test_frame_records_missing_file_is_an_inference_error(self):
+        with self.assertRaisesRegex(ValueError, "missing frame_records.json"):
+            load_frame_records(self.tmp_path)
+
+
+    def test_11_pipeline_session_ids_map_to_application_session_and_keep_raw_event(self):
+        db = self.SessionTesting()
+        app_session = "app-session-1"
+        db.add(ProcessingSession(
+            session_id=app_session, job_id="job-session-1", source_video="clip.mp4",
+            model_id="EXP04", model_version="1.0.0", inference_mode="real",
+            is_mock=False, status="RUNNING", processing_fps=5.0,
+            production_approved=False, human_review_required=True,
+            automatic_alerts=False, automatic_confirmation=False,
+        ))
+        db.commit()
+        incident_id = "incident-session-map"
+        for event_type, status, event_id, timestamp in [
+            ("INCIDENT_OPENED", "OPEN", "pipe-open", 1.0),
+            ("INCIDENT_CLOSED", "CLOSED", "pipe-close", 3.0),
+        ]:
+            raw = {
+                "schema_version": "1.0.0", "event_id": event_id,
+                "event_type": event_type, "timestamp_seconds": timestamp,
+                "incident": {
+                    "incident_id": incident_id, "session_id": "pipeline-session-99",
+                    "source_video": "clip.mp4", "model_id": "EXP04", "model_version": "1.0.0",
+                    "track_id": 4, "equipment": "helmet", "violation_type": "no-helmet",
+                    "status": status, "review_status": "PENDING_REVIEW", "opened_at_seconds": 1.0,
+                    "closed_at_seconds": 3.0 if status == "CLOSED" else None,
+                    "duration_seconds": 2.0 if status == "CLOSED" else None,
+                    "negative_observations": 2, "peak_negative_ratio": 0.7,
+                    "human_review_required": True, "confirmed_violation": False,
+                },
+                "human_review_required": True, "automatic_alerts": False,
+            }
+            model = coerce_raw_event_payload(
+                raw, fallback_session_id=app_session, fallback_source_video="clip.mp4",
+                fallback_camera_id=None, application_session_id=app_session,
+            )
+            ingest_lifecycle_event(
+                db, model, commit=False,
+                original_payload={"pipeline_session_id": "pipeline-session-99", "event": raw},
+            )
+        db.commit()
+        events = db.query(IncidentLifecycleEvent).order_by(IncidentLifecycleEvent.timestamp_seconds).all()
+        suspected = db.query(SuspectedIncident).filter_by(incident_id=incident_id).one()
+        self.assertEqual(len(events), 2)
+        self.assertTrue(all(event.session_id == app_session for event in events))
+        self.assertEqual(events[0].payload["pipeline_session_id"], "pipeline-session-99")
+        self.assertEqual(events[0].payload["event"]["incident"]["session_id"], "pipeline-session-99")
+        self.assertEqual(suspected.session_id, app_session)
+        self.assertEqual(suspected.lifecycle_status, "CLOSED")
+        db.close()
+
+    def _run_fixed_result_job(self, job_id, result):
+        input_dir = self.upload_dir / job_id
+        input_dir.mkdir(parents=True, exist_ok=True)
+        (input_dir / "input.mp4").write_bytes(b"test-video")
+        db = self.SessionTesting()
+        db.add(ProcessingSession(
+            session_id=f"sess-{job_id}", job_id=job_id, source_video="input.mp4",
+            model_id="EXP04", model_version="1.0.0", inference_mode="mock",
+            is_mock=True, status="PENDING", processing_fps=5.0,
+            input_artifact_relpath=f"{job_id}/input.mp4", output_dir_relpath=job_id,
+            production_approved=False, human_review_required=True,
+            automatic_alerts=False, automatic_confirmation=False,
+        ))
+        db.commit()
+        db.close()
+        adapter = FixedResultAdapter(result)
+        svc = InferenceService(self.settings, mock_adapter=adapter)
+        execute_processing_job(job_id, self.SessionTesting, settings=self.settings, inference_service=svc)
+        db = self.SessionTesting()
+        session = db.query(ProcessingSession).filter_by(job_id=job_id).one()
+        return db, session
+
+    def test_12_incomplete_video_never_completes_successfully(self):
+        result = {"summary": {"source_complete": False, "processed_frames": 2}, "events": [], "observations": [], "video_path": None}
+        db, session = self._run_fixed_result_job("job-incomplete", result)
+        self.assertEqual(session.status, "FAILED")
+        self.assertEqual(session.source_completion_status, "INCOMPLETE")
+        self.assertIn("incomplete", session.error_message.lower())
+        db.close()
+
+    def test_non_boolean_source_completion_cannot_be_reported_as_success(self):
+        result = {"summary": {"source_complete": "false"}, "events": [], "observations": [], "video_path": None}
+        db, session = self._run_fixed_result_job("job-invalid-completion", result)
+        self.assertEqual(session.status, "FAILED")
+        self.assertIn("source_complete must be a boolean", session.error_message)
+        db.close()
+
+    def test_13_event_failure_rolls_back_partial_job_persistence(self):
+        open_event = {
+            "event_id": "atomic-open", "event_type": "INCIDENT_OPENED", "timestamp_seconds": 1.0,
+            "incident": {"incident_id": "atomic-incident", "session_id": "pipeline-session",
+                "track_id": 1, "equipment": "helmet", "violation_type": "no-helmet", "status": "OPEN",
+                "opened_at_seconds": 1.0, "negative_observations": 1, "human_review_required": True,
+                "confirmed_violation": False}, "human_review_required": True, "automatic_alerts": False,
+        }
+        invalid_close = {
+            **open_event, "event_id": "atomic-close", "event_type": "INCIDENT_CLOSED", "timestamp_seconds": 2.0,
+            "incident": {**open_event["incident"], "status": "CLOSED", "closed_at_seconds": 2.0,
+                "violation_type": "NO_GLOVES"},
+        }
+        result = {"summary": {"source_complete": True}, "events": [open_event, invalid_close], "observations": [], "video_path": None}
+        db, session = self._run_fixed_result_job("job-atomic", result)
+        self.assertEqual(session.status, "FAILED")
+        self.assertEqual(db.query(IncidentLifecycleEvent).count(), 0)
+        self.assertEqual(db.query(SuspectedIncident).count(), 0)
+        db.close()
+
+    def test_14_processing_rate_rejects_nonfinite_and_nonvalidated_fps(self):
+        video = _make_sample_mp4(self.tmp_path / "fps.mp4")
+        for rate in ("nan", "inf", "4"):
+            with video.open("rb") as handle:
+                response = self.client.post(
+                    "/processing/jobs", files={"file": ("fps.mp4", handle, "video/mp4")},
+                    data={"processing_fps": rate, "inference_mode": "mock"},
+                )
+            self.assertEqual(response.status_code, 422)
+
+    def test_ai_settings_reject_nonvalidated_rate_and_nonfinite_timeouts(self):
+        for values in [
+            {"AI_PROCESSING_FPS": float("nan")},
+            {"AI_PROCESSING_FPS": 10.0},
+            {"AI_WORKER_STARTUP_TIMEOUT_SECONDS": float("inf")},
+            {"AI_WORKER_PROCESSING_TIMEOUT_SECONDS": float("nan")},
+        ]:
+            with self.subTest(values=values), self.assertRaises(ValidationError):
+                Settings(**values)
+
+    def test_processing_job_maps_pipeline_events_and_frames_to_application_session(self):
+        incident_id = "job-mapped-incident"
+        def make_event(event_id, event_type, status, timestamp):
+            return {
+                "schema_version": "1.0.0",
+                "event_id": event_id,
+                "event_type": event_type,
+                "timestamp_seconds": timestamp,
+                "incident": {
+                    "incident_id": incident_id,
+                    "session_id": "pipeline-generated-session",
+                    "source_video": "input.mp4",
+                    "model_id": "EXP04",
+                    "model_version": "1.0.0",
+                    "track_id": 8,
+                    "equipment": "helmet",
+                    "violation_type": "no-helmet",
+                    "status": status,
+                    "opened_at_seconds": 1.0,
+                    "closed_at_seconds": 3.0 if status == "CLOSED" else None,
+                    "duration_seconds": 2.0 if status == "CLOSED" else None,
+                    "negative_observations": 2,
+                    "peak_negative_ratio": 0.7,
+                    "human_review_required": True,
+                    "confirmed_violation": False,
+                },
+                "human_review_required": True,
+                "automatic_alerts": False,
+            }
+
+        result = {
+            "summary": {"source_complete": True},
+            "events": [
+                make_event("mapped-open", "INCIDENT_OPENED", "OPEN", 1.0),
+                make_event("mapped-close", "INCIDENT_CLOSED", "CLOSED", 3.0),
+            ],
+            "observations": [{
+                "frame_index": 4,
+                "timestamp_seconds": 0.8,
+                "worker_track_id": 8,
+                "worker_state": "UNKNOWN",
+                "helmet_state": "UNKNOWN",
+                "vest_state": "PRESENT",
+            }],
+            "video_path": None,
+        }
+        db, session = self._run_fixed_result_job("job-session-map", result)
+        lifecycle_events = db.query(IncidentLifecycleEvent).all()
+        incident = db.query(SuspectedIncident).filter_by(incident_id=incident_id).one()
+        frame = db.query(FrameObservation).one()
+        self.assertEqual(session.status, "COMPLETED")
+        self.assertEqual(len(lifecycle_events), 2)
+        self.assertTrue(all(event.session_id == session.session_id for event in lifecycle_events))
+        self.assertEqual(incident.session_id, session.session_id)
+        self.assertEqual(incident.lifecycle_status, "CLOSED")
+        self.assertEqual(
+            lifecycle_events[0].payload["event"]["incident"]["session_id"],
+            "pipeline-generated-session",
+        )
+        self.assertEqual(lifecycle_events[0].payload["pipeline_session_id"], "pipeline-generated-session")
+        self.assertEqual(frame.session_id, session.session_id)
+        self.assertEqual(frame.worker_state, "UNKNOWN")
+        db.close()
+
+    def test_browser_video_delivery_requires_h264_transcode_when_needed(self):
+        source = self.tmp_path / "annotated.mp4"
+        source.write_bytes(b"source")
+        job_dir = self.tmp_path / "job"
+        job_dir.mkdir()
+        with patch("app.services.processing_service.shutil.which", return_value=None):
+            with self.assertRaisesRegex(InferenceExecutionError, "FFmpeg is required"):
+                _browser_compatible_video(source, job_dir)
+
+        def write_transcoded_output(command, **_kwargs):
+            Path(command[-1]).write_bytes(b"h264")
+            return type("Completed", (), {"returncode": 0})()
+
+        with patch(
+            "app.services.processing_service.shutil.which",
+            side_effect=lambda name: "ffmpeg.exe" if name == "ffmpeg" else None,
+        ), patch(
+            "app.services.processing_service.subprocess.run",
+            side_effect=write_transcoded_output,
+        ):
+            converted = _browser_compatible_video(source, job_dir)
+        self.assertEqual(converted.name, "annotated_browser_h264.mp4")
+        self.assertEqual(converted.read_bytes(), b"h264")
+
+        def compatible_probe(_command, **_kwargs):
+            return type(
+                "Probe",
+                (),
+                {
+                    "returncode": 0,
+                    "stdout": '{"streams":[{"codec_name":"h264","pix_fmt":"yuv420p"}]}',
+                },
+            )()
+
+        with patch(
+            "app.services.processing_service.shutil.which",
+            side_effect=lambda name: "ffprobe.exe" if name == "ffprobe" else None,
+        ), patch(
+            "app.services.processing_service.subprocess.run",
+            side_effect=compatible_probe,
+        ):
+            already_compatible = _browser_compatible_video(source, job_dir)
+        self.assertEqual(already_compatible, source)
+
+    def test_processing_job_rejects_artifacts_from_another_job_directory(self):
+        other_job_dir = self.output_dir / "another-session"
+        other_job_dir.mkdir(parents=True)
+        result = {
+            "summary": {"source_complete": True},
+            "run_dir": str(other_job_dir),
+            "events": [],
+            "observations": [],
+            "video_path": None,
+        }
+        db, session = self._run_fixed_result_job("job-artifact-isolation", result)
+        self.assertEqual(session.status, "FAILED")
+        self.assertIn("authorized job root", session.error_message)
+        db.close()
 
 if __name__ == "__main__":
     unittest.main()

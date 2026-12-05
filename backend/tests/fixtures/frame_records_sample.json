@@ -1,0 +1,23 @@
+[
+  {
+    "source_frame": 10,
+    "processed_frame": 0,
+    "timestamp_seconds": 2.0,
+    "workers": [
+      {
+        "track_id": 7,
+        "bbox": [12, 18, 78, 110],
+        "confidence": 0.88,
+        "raw_ppe_states": {"helmet": "PRESENT", "vest": "UNKNOWN"},
+        "temporal_helmet_state": "PRESENT",
+        "temporal_vest_state": "UNKNOWN",
+        "temporal_overall_state": "UNKNOWN"
+      }
+    ],
+    "raw_detection_count": 4,
+    "raw_detections": [],
+    "unassigned_ppe": [],
+    "duplicate_ppe": [],
+    "active_incidents": []
+  }
+]
