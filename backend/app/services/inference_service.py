@@ -201,44 +201,76 @@ class PersistentWorkerInferenceAdapter(BaseInferenceAdapter):
     def _verify_model_info(self, info: Any, package_dir: Path, model_path: Path) -> dict[str, Any]:
         if not isinstance(info, dict):
             raise InferenceExecutionError("EXP04 worker returned invalid model metadata.")
-        model_id = info.get("model_id") or info.get("model")
-        version = info.get("model_version") or info.get("version")
+        def resolve_aliases(*keys: str) -> Any:
+            values = [(key, info[key]) for key in keys if info.get(key) is not None]
+            if not values:
+                return None
+            if any(value != values[0][1] for _, value in values[1:]):
+                raise InferenceExecutionError(f"EXP04 metadata aliases disagree: {', '.join(key for key, _ in values)}.")
+            return values[0][1]
+
+        model_id = resolve_aliases("model_id", "model")
+        version = resolve_aliases("model_version", "version")
         if model_id != EXP04_MODEL_SPEC["model_id"] or version != EXP04_MODEL_SPEC["model_version"]:
             raise InferenceExecutionError("EXP04 model identifier or version did not match the validated release.")
         model_sha = self._sha256(model_path)
-        reported_model_sha = info.get("checkpoint_sha256") or info.get("model_sha256")
+        reported_model_sha = resolve_aliases("checkpoint_sha256", "model_sha256")
         if model_sha != EXP04_MODEL_SPEC["expected_model_sha256"] or (reported_model_sha and reported_model_sha != model_sha):
             raise InferenceExecutionError("EXP04 checkpoint SHA256 verification failed.")
-        reported_config_sha = info.get("configuration_sha256") or info.get("config_sha256")
-        verified_config = False
-        configs = package_dir / "configs"
-        for candidate in configs.rglob("*") if configs.is_dir() else ():
-            if candidate.is_file() and self._sha256(candidate) == EXP04_MODEL_SPEC["expected_config_sha256"]:
-                verified_config = True
-                break
+        reported_config_sha = resolve_aliases("configuration_sha256", "config_sha256")
+        # EXP04 calculates this digest over this precise frozen file.  Searching
+        # the configs tree by hash could validate an unrelated file instead.
+        config_file = package_dir / "configs" / "final_model_config_v1.0.0.json"
+        verified_config = config_file.is_file() and self._sha256(config_file) == EXP04_MODEL_SPEC["expected_config_sha256"]
         if not verified_config or (reported_config_sha and reported_config_sha != EXP04_MODEL_SPEC["expected_config_sha256"]):
             raise InferenceExecutionError("EXP04 configuration SHA256 verification failed.")
         config_sha = EXP04_MODEL_SPEC["expected_config_sha256"]
-        class_mapping = info.get("class_mapping") or info.get("classes") or info.get("names")
-        if class_mapping is None:
+        def normalize_mapping(mapping: Any) -> dict[int, Any]:
+            if isinstance(mapping, list):
+                return {i: name for i, name in enumerate(mapping)}
+            if not isinstance(mapping, dict):
+                raise InferenceExecutionError("EXP04 class mapping has an invalid type.")
+            normalized_map: dict[int, Any] = {}
+            for key, name in mapping.items():
+                if isinstance(key, bool):
+                    raise InferenceExecutionError("EXP04 class mapping contains a malformed class ID.")
+                if isinstance(key, int):
+                    class_id = key
+                elif isinstance(key, str) and key.strip().isdigit():
+                    class_id = int(key.strip())
+                else:
+                    raise InferenceExecutionError("EXP04 class mapping contains a malformed class ID.")
+                if class_id in normalized_map:
+                    raise InferenceExecutionError("EXP04 class mapping contains duplicate normalized class IDs.")
+                normalized_map[class_id] = name
+            return normalized_map
+
+        mapping_aliases = [(key, normalize_mapping(info[key])) for key in ("class_names", "class_mapping", "classes", "names") if info.get(key) is not None]
+        if not mapping_aliases:
             raise InferenceExecutionError("EXP04 worker did not report its class mapping.")
-        if isinstance(class_mapping, list):
-            normalized = {i: name for i, name in enumerate(class_mapping)}
-        elif isinstance(class_mapping, dict):
-            normalized = {int(k): v for k, v in class_mapping.items()}
-        else:
-            normalized = {}
+        normalized = mapping_aliases[0][1]
+        if any(mapping != normalized for _, mapping in mapping_aliases[1:]):
+            raise InferenceExecutionError("EXP04 class-mapping metadata aliases disagree.")
         if normalized != EXP04_MODEL_SPEC["class_mapping"]:
             raise InferenceExecutionError("EXP04 class mapping does not match the validated release.")
-        if info.get("production_approved") not in (None, False):
+        # Identity checks (``is``) so 0/1 or "false" cannot satisfy a flag.
+        if not (info.get("production_approved") is None or info.get("production_approved") is False):
             raise InferenceExecutionError("EXP04 metadata violates the prototype approval restriction.")
-        if info.get("human_review_required") not in (None, True):
+        if not (info.get("human_review_required") is None or info.get("human_review_required") is True):
             raise InferenceExecutionError("EXP04 metadata violates mandatory human review.")
-        if info.get("automatic_alerts") not in (None, False) or info.get("automatic_confirmation") not in (None, False):
+        if any(not (info.get(flag) is None or info.get(flag) is False) for flag in ("automatic_alerts", "automatic_confirmation")):
             raise InferenceExecutionError("EXP04 metadata violates the prototype automation restrictions.")
         verified = dict(info)
         verified.update({"model_id": model_id, "model_version": version, "model_sha256": model_sha, "config_sha256": config_sha})
         return verified
+
+    def _preinit_verify(self, package_dir: Path, model_path: Path) -> None:
+        """Verify checkpoint and exact frozen configuration before any worker launch."""
+        if not model_path.is_file() or self._sha256(model_path) != EXP04_MODEL_SPEC["expected_model_sha256"]:
+            raise InferenceUnavailableError("EXP04 checkpoint SHA256 pre-initialization verification failed.")
+        config_file = package_dir / "configs" / "final_model_config_v1.0.0.json"
+        if not config_file.is_file() or self._sha256(config_file) != EXP04_MODEL_SPEC["expected_config_sha256"]:
+            raise InferenceUnavailableError("EXP04 configuration SHA256 pre-initialization verification failed.")
 
     def _ensure_started(self, output_dir: Path) -> subprocess.Popen[str]:
         if self._proc is not None and self._proc.poll() is None:
@@ -251,7 +283,17 @@ class PersistentWorkerInferenceAdapter(BaseInferenceAdapter):
             raise InferenceUnavailableError("Validated AI package is unavailable at configured AI_PACKAGE_DIR.")
         if not model_path.is_file():
             raise InferenceUnavailableError("Model checkpoint is unavailable at configured AI_MODEL_PATH.")
+        try:
+            self._preinit_verify(pkg_dir, model_path)
+        except InferenceUnavailableError as exc:
+            self._initialization_error = str(exc)
+            raise
         output_dir.mkdir(parents=True, exist_ok=True)
+        # This root belongs only to the persistent worker.  Individual pipeline
+        # runs are copied into controlled application session directories only
+        # after the worker has validated them.
+        staging_dir = output_dir / ".exp04-worker-staging"
+        staging_dir.mkdir(parents=True, exist_ok=True)
         env = os.environ.copy()
         env["PYTHONPATH"] = str(pkg_dir)
         while True:
@@ -261,7 +303,7 @@ class PersistentWorkerInferenceAdapter(BaseInferenceAdapter):
                 break
         self._initialization_error = None
         proc = subprocess.Popen(
-            [self._python_executable(), str(self._worker_script_path()), str(pkg_dir), self.settings.ai_device, str(output_dir), str(model_path)],
+            [self._python_executable(), str(self._worker_script_path()), str(pkg_dir), self.settings.ai_device, str(staging_dir), str(model_path)],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True, encoding="utf-8", env=env, cwd=str(PROJECT_ROOT), bufsize=1,
         )

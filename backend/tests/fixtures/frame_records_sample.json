@@ -8,9 +8,9 @@
         "track_id": 7,
         "bbox": [12, 18, 78, 110],
         "confidence": 0.88,
-        "raw_ppe_states": {"helmet": "PRESENT", "vest": "UNKNOWN"},
-        "temporal_helmet_state": "PRESENT",
-        "temporal_vest_state": "UNKNOWN",
+        "raw_ppe_states": {"helmet": "PRESENT", "vest": "PRESENT"},
+        "temporal_helmet": {"state": "UNKNOWN", "positive_ratio": 0.5},
+        "temporal_vest": {"state": "PRESENT", "positive_ratio": 1.0},
         "temporal_overall_state": "UNKNOWN"
       }
     ],

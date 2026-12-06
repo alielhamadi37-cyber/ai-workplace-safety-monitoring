@@ -1,0 +1,88 @@
+{
+    "schema_version": "1.0.0",
+    "session_id": "f35da50e5f0217d57771a8b4-e51a021b",
+    "configuration_id": "f35da50e5f0217d57771a8b4",
+    "source_video": "5434220-hd_1920_1080_24fps.mp4",
+    "source_video_sha256": "01a69998864c9b165c906f90f244040a43bd7434ce515bf4781fef586c9025ba",
+    "model_id": "EXP04",
+    "model_version": "1.0.0",
+    "checkpoint_sha256": "1151a7a70dc658f19b4745d5b43fd6e7d3acf0878ef9385b8e43fda348de364d",
+    "configuration_sha256": "89c9ebbdcdd11d356b0fe278076cbf3c7a026071bd9a1693a956caeacc0a68b5",
+    "source_duration_seconds": 17.475791666666666,
+    "source_frames": 419,
+    "source_frames_read": 419,
+    "source_complete": true,
+    "source_fps": 23.976023976023978,
+    "processing_fps": 5.0,
+    "processed_frames": 88,
+    "worker_observations": 97,
+    "distinct_track_ids": 3,
+    "raw_state_distribution": {
+        "UNKNOWN": 28,
+        "COMPLIANT": 69
+    },
+    "temporal_state_distribution": {
+        "UNKNOWN": 51,
+        "COMPLIANT": 46
+    },
+    "class_detections": {
+        "person": 101,
+        "vest": 102,
+        "helmet": 112,
+        "no-vest": 6,
+        "no-helmet": 9
+    },
+    "ppe_accounting": {
+        "raw": 229,
+        "assigned": 202,
+        "unassigned": 4,
+        "duplicates": 23
+    },
+    "suspected_incidents": 0,
+    "lifecycle_events": 0,
+    "confirmed_violations": 0,
+    "processing_seconds": 11.079504205001285,
+    "end_to_end_fps": 7.942593673124545,
+    "real_time_factor": 1.5773080945966966,
+    "latency": {
+        "detection_ms": {
+            "mean": 49.94534263633713,
+            "median": 16.889160499886202,
+            "p95": 23.821120850607244
+        },
+        "tracking_ms": {
+            "mean": 0.7701237951881591,
+            "median": 0.7171369998104637,
+            "p95": 1.0199995490438596
+        },
+        "association_ms": {
+            "mean": 0.10103164775252728,
+            "median": 0.0738280004952685,
+            "p95": 0.12854589976996067
+        },
+        "temporal_ms": {
+            "mean": 0.057211795613263595,
+            "median": 0.05025950031267712,
+            "p95": 0.08169940065272384
+        },
+        "incident_ms": {
+            "mean": 0.008912613566280925,
+            "median": 0.007196999831649009,
+            "p95": 0.017592750282346952
+        },
+        "visualization_ms": {
+            "mean": 27.12485260223151,
+            "median": 25.94788399983372,
+            "p95": 39.15619515028079
+        },
+        "total_frame_ms": {
+            "mean": 78.34722963639251,
+            "median": 44.07575599998381,
+            "p95": 64.41623334994797
+        }
+    },
+    "human_review_required": true,
+    "automatic_alerts": false,
+    "production_approved": false,
+    "device": "0"
+}

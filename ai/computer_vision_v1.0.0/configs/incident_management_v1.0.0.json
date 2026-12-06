@@ -1,0 +1,9 @@
+{
+    "recovery_observations": 5,
+    "maximum_tracking_gap_seconds": 0.6,
+    "human_review_required": true,
+    "automatic_confirmation": false,
+    "automatic_alerts": false,
+    "system_mode": "experimental_human_supervised",
+    "schema_version": "1.0.0"
+}

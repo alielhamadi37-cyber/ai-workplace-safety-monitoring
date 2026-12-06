@@ -478,7 +478,7 @@ class TestAIIntegrationBackend(unittest.TestCase):
         (stub_pkg / "configs").mkdir(parents=True, exist_ok=True)
         stub_pt = stub_pkg / "models" / "ppe_yolo11n_exp04_v1.0.0.pt"
         stub_pt.write_bytes(b"stub")
-        config_path = stub_pkg / "configs" / "exp04.yaml"
+        config_path = stub_pkg / "configs" / "final_model_config_v1.0.0.json"
         config_path.write_text("release: test-fixture\n", encoding="utf-8")
         model_sha = hashlib.sha256(stub_pt.read_bytes()).hexdigest()
         config_sha = hashlib.sha256(config_path.read_bytes()).hexdigest()
@@ -500,19 +500,22 @@ class TestAIIntegrationBackend(unittest.TestCase):
             "        self.package_root = Path(package_root)\n"
             "        self.model_path = Path(model_path)\n"
             "        self.device = device\n"
-            "        self.output_dir = Path(output_dir)\n"
+            "        self._output_dir = Path(output_dir)\n"
+            "    @property\n"
+            "    def output_dir(self): return self._output_dir\n"
             "    def model_info(self):\n"
             "        print('model metadata ready')\n"
-            "        return {'model_id':'EXP04','model_version':'1.0.0','device':'cpu','checkpoint_sha256':'__MODEL_SHA__','configuration_sha256':'__CONFIG_SHA__','class_mapping':{0:'helmet',1:'no-helmet',2:'no-vest',3:'person',4:'vest'}}\n"
+            "        return {'model_id':'EXP04','model_version':'1.0.0','device':'cpu','model_sha256':'__MODEL_SHA__','configuration_sha256':'__CONFIG_SHA__','class_names':{0:'helmet',1:'no-helmet',2:'no-vest',3:'person',4:'vest'},'production_approved':False,'human_review_required':True,'automatic_alerts':False,'automatic_confirmation':False}\n"
             "    def process_video(self, video_path, processing_fps=5.0, save_video=True):\n"
             "        for _ in range(1000): print('processing frame 1/1 ' + 'progress ' * 32)\n"
             "        if Path(video_path).name == 'slow.mp4': time.sleep(1.0)\n"
-            "        run_dir = self.output_dir / 'stub_run'\n"
+            "        session_id = 'stub-' + str(PPEPipeline.init_count) + '-' + str(int(time.time() * 1000000))\n"
+            "        run_dir = self.output_dir / Path(video_path).stem / session_id\n"
             "        run_dir.mkdir(parents=True, exist_ok=True)\n"
             "        out_vid = run_dir / 'annotated.mp4'\n"
             "        out_vid.write_bytes(Path(video_path).read_bytes())\n"
             "        (run_dir / 'frame_records.json').write_text(json.dumps([{'source_frame':0,'processed_frame':0,'timestamp_seconds':0.0,'workers':[{'track_id':3,'bbox':[1,2,30,40],'confidence':0.8,'raw_ppe_states':{'helmet':'PRESENT','vest':'UNKNOWN'},'temporal_helmet_state':'PRESENT','temporal_vest_state':'UNKNOWN','temporal_overall_state':'UNKNOWN'}]}]))\n"
-            "        return {'summary':{'processed_frames':1,'worker_observations':1,'distinct_track_ids':[3],'raw_state_distribution':{},'temporal_state_distribution':{'UNKNOWN':1},'suspected_incidents':0,'lifecycle_events':0,'confirmed_violations':0,'source_complete':True,'end_to_end_fps':5.0,'real_time_factor':1.0,'latency':{},'model_id':'EXP04','model_version':'1.0.0','checkpoint_sha256':'__MODEL_SHA__','configuration_sha256':'__CONFIG_SHA__'},'run_dir':run_dir,'video_path':out_vid,'latency_df':[],'incidents':[],'events':[]}\n"
+            "        return {'summary':{'session_id':session_id,'processed_frames':1,'worker_observations':1,'distinct_track_ids':[3],'raw_state_distribution':{},'temporal_state_distribution':{'UNKNOWN':1},'suspected_incidents':0,'lifecycle_events':0,'confirmed_violations':0,'source_complete':True,'end_to_end_fps':5.0,'real_time_factor':1.0,'latency':{},'model_id':'EXP04','model_version':'1.0.0','model_sha256':'__MODEL_SHA__','configuration_sha256':'__CONFIG_SHA__'},'run_dir':run_dir,'video_path':out_vid,'latency_df':[],'incidents':[],'events':[]}\n"
         ).replace("__MODEL_SHA__", model_sha).replace("__CONFIG_SHA__", config_sha)
         (stub_pkg / "computer_vision" / "pipeline.py").write_text(pipeline_source, encoding="utf-8")
 
@@ -613,11 +616,49 @@ class TestAIIntegrationBackend(unittest.TestCase):
         self.assertEqual(observations[0]["frame_index"], 10)
         self.assertEqual(observations[0]["worker_track_id"], 7)
         self.assertEqual(observations[0]["worker_state"], "UNKNOWN")
-        self.assertEqual(observations[0]["helmet_state"], "PRESENT")
-        self.assertEqual(observations[0]["vest_state"], "UNKNOWN")
+        self.assertEqual(observations[0]["helmet_state"], "UNKNOWN")
+        self.assertEqual(observations[0]["vest_state"], "PRESENT")
         self.assertIsNone(observations[0]["vest_confidence"])
         self.assertEqual(observations[0]["raw_observation"]["frame"]["raw_detection_count"], 4)
         self.assertEqual(observations[0]["raw_observation"]["worker"]["track_id"], 7)
+
+    def test_exp04_model_metadata_class_names_and_alias_validation(self):
+        """Cover the actual model_info shape plus strict compatibility failures."""
+        package = self.tmp_path / "metadata-package"
+        model = package / "models" / "ppe_yolo11n_exp04_v1.0.0.pt"
+        config = package / "configs" / "final_model_config_v1.0.0.json"
+        model.parent.mkdir(parents=True)
+        config.parent.mkdir(parents=True)
+        model.write_bytes(b"model")
+        config.write_text('{"frozen": true}', encoding="utf-8")
+        model_hash = hashlib.sha256(model.read_bytes()).hexdigest()
+        config_hash = hashlib.sha256(config.read_bytes()).hexdigest()
+        info = {
+            "model_id": "EXP04", "model_version": "1.0.0",
+            "model_sha256": model_hash, "configuration_sha256": config_hash,
+            "class_names": {0: "helmet", 1: "no-helmet", 2: "no-vest", 3: "person", 4: "vest"},
+            "production_approved": False, "human_review_required": True,
+            "automatic_alerts": False, "automatic_confirmation": False,
+        }
+        adapter = InferenceService(self.settings).real_adapter
+        with patch.dict(EXP04_MODEL_SPEC, {"expected_model_sha256": model_hash, "expected_config_sha256": config_hash}):
+            self.assertEqual(adapter._verify_model_info(info, package, model)["model_id"], "EXP04")
+            string_keys = {**info, "class_names": {str(k): v for k, v in info["class_names"].items()}}
+            self.assertEqual(adapter._verify_model_info(string_keys, package, model)["model_version"], "1.0.0")
+            invalid_cases = [
+                {key: value for key, value in info.items() if key != "class_names"},
+                {**info, "class_names": {0: "helmet"}},
+                {**info, "model_id": "OTHER"},
+                {**info, "model_version": "9.9.9"},
+                {**info, "model_sha256": "0" * 64},
+                {**info, "configuration_sha256": "0" * 64},
+                {**info, "class_mapping": {0: "wrong"}},
+                {**info, "automatic_alerts": True},
+            ]
+            for invalid in invalid_cases:
+                with self.subTest(invalid=invalid):
+                    with self.assertRaises(InferenceExecutionError):
+                        adapter._verify_model_info(invalid, package, model)
 
     def test_frame_records_missing_file_is_an_inference_error(self):
         with self.assertRaisesRegex(ValueError, "missing frame_records.json"):
