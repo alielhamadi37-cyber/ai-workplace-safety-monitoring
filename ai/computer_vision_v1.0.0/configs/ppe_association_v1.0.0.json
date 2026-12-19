@@ -1,0 +1,17 @@
+{
+    "head_region": {
+        "top": 0.0,
+        "bottom": 0.35
+    },
+    "torso_region": {
+        "top": 0.15,
+        "bottom": 0.75
+    },
+    "minimum_containment": 0.5,
+    "minimum_association_score": 0.45,
+    "ambiguity_margin": 0.1,
+    "duplicate_iou": 0.6,
+    "minimum_person_width": 20,
+    "minimum_person_height": 40,
+    "conflicting_evidence_policy": "UNKNOWN"
+}

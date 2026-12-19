@@ -1,0 +1,100 @@
+{
+    "configuration_version": "1.0.0",
+    "created_at_utc": "2026-11-29T17:50:04.013710+00:00",
+    "status": "frozen_for_independent_testing",
+    "model": {
+        "id": "EXP04",
+        "architecture": "YOLO11n",
+        "training_dataset": "V2-Aug",
+        "training_resolution": 960,
+        "checkpoint": "experiments/EXP04_YOLO11n_HighResolution/weights/best.pt",
+        "sha256": "1151a7a70dc658f19b4745d5b43fd6e7d3acf0878ef9385b8e43fda348de364d"
+    },
+    "classes": {
+        "0": "helmet",
+        "1": "no-helmet",
+        "2": "no-vest",
+        "3": "person",
+        "4": "vest"
+    },
+    "inference": {
+        "imgsz": 960,
+        "minimum_confidence": 0.001,
+        "nms_iou": 0.7,
+        "max_det": 300,
+        "agnostic_nms": false,
+        "half_precision": false,
+        "batch": 4,
+        "ultralytics_version": "8.4.220"
+    },
+    "violation_thresholds": {
+        "no-helmet": {
+            "candidate": 0.06,
+            "high_confidence": 0.29
+        },
+        "no-vest": {
+            "candidate": 0.13
+        }
+    },
+    "validation": {
+        "images": 119,
+        "annotations": 715,
+        "matching_iou": 0.5,
+        "matching_strategy": "class-aware confidence-ordered greedy",
+        "device": "cpu",
+        "targets": {
+            "precision": 0.75,
+            "recall": 0.85
+        },
+        "operating_points": {
+            "no_helmet_candidate": {
+                "threshold": 0.06,
+                "tp": 9,
+                "fp": 8,
+                "fn": 2,
+                "support": 11,
+                "precision": 0.5294117647058824,
+                "recall": 0.8181818181818182,
+                "f1": 0.6428571428571428,
+                "f2": 0.7377049180327869
+            },
+            "no_helmet_high_confidence": {
+                "threshold": 0.29,
+                "tp": 7,
+                "fp": 1,
+                "fn": 4,
+                "support": 11,
+                "precision": 0.875,
+                "recall": 0.6363636363636364,
+                "f1": 0.7368421052631579,
+                "f2": 0.673076923076923
+            },
+            "no_vest": {
+                "threshold": 0.13,
+                "tp": 77,
+                "fp": 25,
+                "fn": 13,
+                "support": 90,
+                "precision": 0.7549019607843137,
+                "recall": 0.8555555555555555,
+                "f1": 0.8020833333333333,
+                "f2": 0.8333333333333333
+            }
+        }
+    },
+    "decision": {
+        "model_selected": true,
+        "thresholds_frozen": true,
+        "no_helmet_targets_met": false,
+        "no_vest_targets_met": true,
+        "independent_test_completed": false,
+        "production_approved": false
+    },
+    "limitations": [
+        "Only 11 no-helmet validation annotations",
+        "No-helmet precision and recall targets not met",
+        "Temporal verification not yet evaluated",
+        "Independent test evaluation pending",
+        "Not approved as a standalone safety system"
+    ]
+}

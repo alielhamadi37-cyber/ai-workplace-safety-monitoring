@@ -1,0 +1,14 @@
+{
+    "window_seconds": 2.0,
+    "minimum_observations": 5,
+    "minimum_evidence_span_seconds": 0.8,
+    "negative_ratio_threshold": 0.7,
+    "positive_ratio_threshold": 0.7,
+    "maximum_observation_gap_seconds": 0.6,
+    "maximum_unknown_ratio": 0.3,
+    "minimum_negative_observations": 4,
+    "recovery_observations": 5,
+    "human_review_required": true,
+    "automatic_alerts": false,
+    "system_mode": "experimental_human_supervised"
+}

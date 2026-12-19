@@ -42,10 +42,13 @@ def observations_from_frame_records(records: Any) -> list[dict[str, Any]]:
             temporal_states = worker.get("temporal_ppe_states") or {}
             if not isinstance(temporal_states, dict):
                 temporal_states = {}
-            helmet = _first(worker, "temporal_helmet_state", "helmet_temporal_state")
+            # EXP04's real records use nested temporal decisions.  Prefer them
+            # over all legacy aliases so a raw spatial state can never turn an
+            # explicitly temporal UNKNOWN into a fabricated equipment state.
+            helmet = _first(worker, "temporal_helmet", "temporal_helmet_state", "helmet_temporal_state")
             if helmet is None:
                 helmet = _first(temporal_states, "helmet")
-            vest = _first(worker, "temporal_vest_state", "vest_temporal_state")
+            vest = _first(worker, "temporal_vest", "temporal_vest_state", "vest_temporal_state")
             if vest is None:
                 vest = _first(temporal_states, "vest")
             overall = _first(worker, "temporal_overall_state", "temporal_worker_state", "temporal_state")

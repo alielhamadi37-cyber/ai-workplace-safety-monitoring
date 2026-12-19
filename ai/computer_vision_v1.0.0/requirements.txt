@@ -1,0 +1,20 @@
+# AI Workplace Safety — Computer Vision v1.0.0
+#
+# Install a compatible CPU or CUDA PyTorch build first.
+# See INSTALLATION.md.
+#
+# These requirements describe the tested core versions.
+# Clean-environment compatibility must be verified.
+
+ultralytics==8.4.220
+numpy==2.4.6
+pandas==2.2.3
+PyYAML==6.0.3
+lap==0.5.14
+matplotlib==3.10.0
+scipy==1.16.3
+Pillow==11.3.0
+
+# PyTorch and torchvision are hardware dependent.
+# Ultralytics also declares its OpenCV dependency.
+# Do not install multiple OpenCV distributions.
