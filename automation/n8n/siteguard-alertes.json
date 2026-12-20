@@ -1,0 +1,225 @@
+{
+  "name": "SiteGuard - Alertes",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -592,
+        0
+      ],
+      "id": "75a25ef3-2ef1-46bd-b022-656cde5612d9",
+      "name": "⏰ Toutes les minutes"
+    },
+    {
+      "parameters": {
+        "url": "http://host.docker.internal:8000/suspected-incidents?review_status=PENDING_REVIEW&include_synthetic=true&limit=200",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -384,
+        0
+      ],
+      "id": "9e16a3de-50e8-4393-a636-6ff2a5356090",
+      "name": "🌐 Lire les incidents (API)",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "dedupeValue": "={{ $json.incident_id }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        -160,
+        0
+      ],
+      "id": "c98702b7-13f1-490a-96c9-7b26659fc18a",
+      "name": "🧹 Nouveaux seulement"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "71e27f9e-8840-4fae-a76f-09b83995c98c",
+              "name": "gravite",
+              "value": "={{ $json.peak_negative_ratio >= 0.85 ? '🔴 CRITIQUE' : ($json.peak_negative_ratio >= 0.70 ? '🟠 ÉLEVÉ' : '🟡 À VÉRIFIER') }}",
+              "type": "string"
+            },
+            {
+              "id": "cde789bc-285c-4c91-8326-471bd7d39ec2",
+              "name": "type_fr",
+              "value": "={{ $json.violation_type === 'NO_HELMET' ? '⛑️ Casque absent' : ($json.violation_type === 'NO_VEST' ? '🦺 Gilet absent' : $json.violation_type) }}",
+              "type": "string"
+            },
+            {
+              "id": "09bdb61b-4760-4d20-aa97-784e31b36567",
+              "name": "preuve",
+              "value": "={{ Math.round($json.peak_negative_ratio * 100) }} %",
+              "type": "string"
+            },
+            {
+              "id": "e2e37f00-9a85-4648-a4c2-abc00235f6b9",
+              "name": "fenetre",
+              "value": "={{ $json.opened_at_seconds }} s → {{ $json.closed_at_seconds != null ? $json.closed_at_seconds + ' s' : 'en cours' }}",
+              "type": "string"
+            },
+            {
+              "id": "bf2e7640-42a5-4ef5-aa00-97a1e80aaaa7",
+              "name": "statut_fr",
+              "value": "={{ $json.lifecycle_status === 'OPEN' ? '⏳ Toujours en cours' : '✅ Terminé' }}",
+              "type": "string"
+            },
+            {
+              "id": "c932e653-a9c4-40c3-9654-f0beb50b063e",
+              "name": "source_fr",
+              "value": "={{ $json.is_mock ? '🧪 Test (mock)' : ($json.is_synthetic ? '🧪 Démo (synthétique)' : '📹 Vidéo réelle') }}",
+              "type": "string"
+            },
+            {
+              "id": "7d3730e2-1128-4b3a-a5d7-5f7947cc9db4",
+              "name": "travailleur",
+              "value": "=👷 Travailleur <b>#{{ $json.worker_track_id }}</b>",
+              "type": "string"
+            },
+            {
+              "id": "bd34f567-18fd-4312-a9dc-011f8bf07db0",
+              "name": "barre",
+              "value": "={{ '▰'.repeat(Math.round($json.peak_negative_ratio * 10)) + '▱'.repeat(10 - Math.round($json.peak_negative_ratio * 10)) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        64,
+        0
+      ],
+      "id": "d297da90-3f3c-4595-ade7-bbf7d2d22530",
+      "name": "🎨 Préparer l'alerte"
+    },
+    {
+      "parameters": {
+        "chatId": "REMPLACER_PAR_CHAT_ID_DU_GROUPE",
+        "text": "={{ $json.gravite }}  ·  <b>INCIDENT SUSPECT</b>\n━━━━━━━━━━━━━━━━━━\n<b>{{ $json.type_fr }}</b>\n{{ $json.travailleur }}\n\n📍 <b>Où ?</b>\n     📷 Caméra : <code>{{ $json.camera_id }}</code>\n     🎞️ Vidéo : <code>{{ $json.source_video }}</code>\n\n⏱️ <b>Quand ?</b>\n     {{ $json.fenetre }}\n     {{ $json.statut_fr }}\n\n📊 <b>Certitude IA</b>\n     {{ $json.barre }}  <b>{{ $json.preuve }}</b>\n━━━━━━━━━━━━━━━━━━\n<blockquote>⚠️ Revue humaine requise : ce n'est pas une violation confirmée.</blockquote>\n➡️ Vérifier : <b>Tableau de bord › Incidents</b>\n<i>{{ $json.source_fr }}</i> · 🆔 <code>{{ $json.incident_id }}</code>",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        304,
+        -112
+      ],
+      "id": "333840c3-d67d-4977-a850-d73fde5e5dbc",
+      "name": "📱 Telegram superviseurs",
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "sendTo": "REMPLACER_PAR_EMAIL_SUPERVISEUR",
+        "subject": "={{ $json.gravite }} · Incident SUSPECT : {{ $json.type_fr }} ({{ $json.camera_id }})",
+        "message": "=<div style=\"font-family:Arial,sans-serif;max-width:560px;margin:auto;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden\">\n  <div style=\"background:{{ $json.peak_negative_ratio >= 0.85 ? '#dc2626' : ($json.peak_negative_ratio >= 0.70 ? '#ea580c' : '#ca8a04') }};color:#ffffff;padding:16px 20px\">\n    <div style=\"font-size:12px;letter-spacing:1px\">SITEGUARD AI · ALERTE SÉCURITÉ</div>\n    <div style=\"font-size:22px;font-weight:bold;margin-top:4px\">{{ $json.gravite }} · Incident SUSPECT</div>\n  </div>\n  <div style=\"padding:20px;color:#111827\">\n    <div style=\"font-size:18px;font-weight:bold\">{{ $json.type_fr }}</div>\n    <div style=\"font-size:16px;margin:4px 0 16px\">{{ $json.travailleur }}</div>\n    <table style=\"width:100%;border-collapse:collapse;font-size:14px\">\n      <tr><td style=\"padding:8px 0;color:#6b7280;width:40%\">📷 Caméra</td><td><b>{{ $json.camera_id }}</b></td></tr>\n      <tr><td style=\"padding:8px 0;color:#6b7280\">🎞️ Vidéo</td><td>{{ $json.source_video }}</td></tr>\n      <tr><td style=\"padding:8px 0;color:#6b7280\">⏱️ Moment</td><td>{{ $json.fenetre }}</td></tr>\n      <tr><td style=\"padding:8px 0;color:#6b7280\">📌 Statut</td><td>{{ $json.statut_fr }}</td></tr>\n      <tr><td style=\"padding:8px 0;color:#6b7280\">📊 Certitude IA</td><td>{{ $json.barre }} <b>{{ $json.preuve }}</b></td></tr>\n    </table>\n    <div style=\"margin-top:18px;padding:12px 14px;background:#fef3c7;border-left:4px solid #f59e0b;border-radius:6px\">\n      ⚠️ <b>Revue humaine requise</b> : ce n'est pas une violation confirmée.\n    </div>\n    <p style=\"margin-top:16px\">➡️ Vérifier dans <b>Tableau de bord › Incidents</b></p>\n  </div>\n  <div style=\"background:#f9fafb;padding:10px 20px;font-size:12px;color:#6b7280\">{{ $json.source_fr }} · ID {{ $json.incident_id }}</div>\n</div>",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "SiteGuard AI"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        304,
+        112
+      ],
+      "id": "3894b0fb-241d-4c68-9ad2-dccc7d2ffcb3",
+      "name": "📧 Gmail superviseur",
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "⏰ Toutes les minutes": {
+      "main": [
+        [
+          {
+            "node": "🌐 Lire les incidents (API)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🌐 Lire les incidents (API)": {
+      "main": [
+        [
+          {
+            "node": "🧹 Nouveaux seulement",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🧹 Nouveaux seulement": {
+      "main": [
+        [
+          {
+            "node": "🎨 Préparer l'alerte",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🎨 Préparer l'alerte": {
+      "main": [
+        [
+          {
+            "node": "📧 Gmail superviseur",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "📱 Telegram superviseurs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Casablanca"
+  }
+}
