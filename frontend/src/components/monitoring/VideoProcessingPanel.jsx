@@ -32,7 +32,7 @@ function jobStatusVariant(status) {
   return "warning";
 }
 
-function VideoProcessingPanel({ cameras = [] }) {
+function VideoProcessingPanel() {
   const [modelHealth, setModelHealth] = useState(null);
   const [healthError, setHealthError] = useState("");
   const [jobs, setJobs] = useState([]);
@@ -45,11 +45,14 @@ function VideoProcessingPanel({ cameras = [] }) {
   const [frameSkip, setFrameSkip] = useState(0);
 
   const [file, setFile] = useState(null);
-  const [cameraId, setCameraId] = useState(cameras[0]?.name || "");
+  const [cameraId, setCameraId] = useState("");
   const processingFps = 5;
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [loadingDetails, setLoadingDetails] = useState(false);
+
+  // Camera names already used in analysed videos (real data from the backend).
+  const knownCameras = [...new Set(jobs.map((job) => job.camera_id).filter(Boolean))];
 
   const loadJobDetails = useCallback(async (jobId, { skip = 0, workerState = "" } = {}) => {
     setLoadingDetails(true);
@@ -214,7 +217,7 @@ function VideoProcessingPanel({ cameras = [] }) {
                 onChange={(e) => setCameraId(e.target.value)}
               />
               <datalist id="camera-options">
-                {cameras.map((cam) => <option key={cam.id} value={cam.name} />)}
+                {knownCameras.map((name) => <option key={name} value={name} />)}
               </datalist>
             </label>
 

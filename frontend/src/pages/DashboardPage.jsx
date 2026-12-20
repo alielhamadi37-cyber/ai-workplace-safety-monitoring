@@ -244,7 +244,7 @@ function CamerasTable({ incidents }) {
 
   return (
     <Card className="cameras-card">
-      <CardHeader title="Camera performance" action={<Link to="/cameras" className="text-link">Manage <Icon name="arrow" size={14} /></Link>} />
+      <CardHeader title="Camera performance" action={<Link to="/analytics" className="text-link">Analytics <Icon name="arrow" size={14} /></Link>} />
       <div className="table-wrap">
         <table className="data-table data-table--clean">
           <thead><tr><th>Camera</th><th>Incidents</th><th>Pending</th><th>Status</th></tr></thead>

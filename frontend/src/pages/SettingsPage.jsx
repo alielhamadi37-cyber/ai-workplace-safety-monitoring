@@ -11,7 +11,7 @@ import { getApiHealth } from "../services/dashboardService";
 import { getModelHealth, getModelInfo } from "../services/modelService";
 
 const preferencesKey = "siteguard.preferences";
-const defaultPreferences = { incidentAlerts: true, dailySummary: false, compactDensity: false };
+const defaultPreferences = { compactDensity: false };
 
 function getInitialPreferences() {
   try {
@@ -170,12 +170,6 @@ function SettingsPage() {
       <Card className="section-spacer">
         <CardHeader title="Display" description="Saved in this browser." />
         <div className="ui-card__body stack">
-          <PreferenceToggle
-            title="Show incident alert banners"
-            description="Display browser notifications for review reminders in this session."
-            checked={preferences.incidentAlerts}
-            onChange={() => updatePreference("incidentAlerts")}
-          />
           <PreferenceToggle
             title="Compact table density"
             description="Reduce vertical spacing in incident and observation tables."

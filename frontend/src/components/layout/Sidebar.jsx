@@ -13,8 +13,6 @@ const menu = [
 ];
 
 const others = [
-  { to: "/cameras", label: "Cameras", icon: "cameras" },
-  { to: "/assistant", label: "Assistant", icon: "assistant" },
   { to: "/settings", label: "Settings", icon: "settings" },
 ];
 

@@ -7,8 +7,6 @@ const pageTitles = {
   "/monitoring": "Monitoring",
   "/incidents": "Incidents",
   "/analytics": "Analytics",
-  "/cameras": "Cameras",
-  "/assistant": "Assistant",
   "/settings": "Settings",
 };
 

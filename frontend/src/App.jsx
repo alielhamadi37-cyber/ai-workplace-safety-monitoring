@@ -4,8 +4,6 @@ import DashboardPage from "./pages/DashboardPage";
 import LiveMonitoring from "./pages/LiveMonitoring";
 import IncidentsPage from "./pages/IncidentsPage";
 import AnalyticsPage from "./pages/AnalyticsPage";
-import CamerasPage from "./pages/CamerasPage";
-import AssistantPage from "./pages/AssistantPage";
 import SettingsPage from "./pages/SettingsPage";
 import LoginPage from "./pages/LoginPage";
 import { ToastProvider } from "./components/ui/Toast";
@@ -26,8 +24,6 @@ function App() {
                 <Route path="/monitoring" element={<LiveMonitoring />} />
                 <Route path="/incidents" element={<IncidentsPage />} />
                 <Route path="/analytics" element={<AnalyticsPage />} />
-                <Route path="/cameras" element={<CamerasPage />} />
-                <Route path="/assistant" element={<AssistantPage />} />
                 <Route path="/settings" element={<SettingsPage />} />
                 <Route path="*" element={<Navigate to="/dashboard" replace />} />
               </Route>
