@@ -10,12 +10,20 @@ export function AuthProvider({ children }) {
     setSession(null);
   }, []);
 
-  const login = useCallback(async (username, password, remember = true) => {
-    const result = await loginRequest(username, password);
+  /** Checks the credentials with the backend without opening the session yet. */
+  const authenticate = useCallback((username, password) => loginRequest(username, password), []);
+
+  /** Opens the session returned by authenticate() (used after the login animation). */
+  const startSession = useCallback((result, remember = true) => {
     saveSession(result, remember);
     setSession(result);
-    return result;
   }, []);
+
+  const login = useCallback(async (username, password, remember = true) => {
+    const result = await authenticate(username, password);
+    startSession(result, remember);
+    return result;
+  }, [authenticate, startSession]);
 
   // Check the stored token once with the backend (it may have restarted with a new secret).
   useEffect(() => {
@@ -37,8 +45,8 @@ export function AuthProvider({ children }) {
   }, [session, logout]);
 
   const value = useMemo(
-    () => ({ user: session ? { username: session.username } : null, login, logout }),
-    [session, login, logout],
+    () => ({ user: session ? { username: session.username } : null, login, authenticate, startSession, logout }),
+    [session, login, authenticate, startSession, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/useAuth";
 import BrandMark from "../components/layout/BrandMark";
 import Icon from "../components/common/Icon";
+import LoginTransition from "../components/auth/LoginTransition";
 import siteImage from "../assets/login-site.jpg";
 
 const checks = [
@@ -12,7 +13,9 @@ const checks = [
 ];
 
 function LoginPage() {
-  const { user, login } = useAuth();
+  const { user, authenticate, startSession } = useAuth();
+  const photoRef = useRef(null);
+  const [transition, setTransition] = useState(null);
   const navigate = useNavigate();
   const location = useLocation();
   const [username, setUsername] = useState("");
@@ -24,15 +27,16 @@ function LoginPage() {
 
   const redirectTo = location.state?.from && location.state.from !== "/login" ? location.state.from : "/dashboard";
 
-  if (user) return <Navigate to={redirectTo} replace />;
+  if (user && !transition) return <Navigate to={redirectTo} replace />;
 
   async function handleSubmit(event) {
     event.preventDefault();
     setError("");
     setLoading(true);
     try {
-      await login(username.trim(), password, remember);
-      navigate(redirectTo, { replace: true });
+      const result = await authenticate(username.trim(), password);
+      const rect = photoRef.current?.getBoundingClientRect();
+      setTransition({ result, rect: rect && rect.width ? rect : null });
     } catch (err) {
       setError(
         err?.status === 401
@@ -43,8 +47,21 @@ function LoginPage() {
     }
   }
 
+  function finishTransition() {
+    navigate(redirectTo, { replace: true, state: { intro: true } });
+    startSession(transition.result, remember);
+  }
+
   return (
-    <div className="login">
+    <div className={`login ${transition ? "login--leaving" : ""}`}>
+      {transition && (
+        <LoginTransition
+          image={siteImage}
+          fromRect={transition.rect}
+          username={transition.result.username}
+          onDone={finishTransition}
+        />
+      )}
       <div className="login__card">
         <section className="login__visual" aria-hidden="true">
           <div className="login__brand">
@@ -53,7 +70,7 @@ function LoginPage() {
           </div>
 
           <div className="login__art">
-            <div className="login__photo">
+            <div className="login__photo" ref={photoRef}>
               <img src={siteImage} alt="" />
               <span className="login__live"><span className="login__live-dot" />AI monitoring</span>
             </div>
