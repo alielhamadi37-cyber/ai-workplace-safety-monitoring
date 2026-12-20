@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { getDashboardData } from "../services/dashboardService";
-import { getSampleDashboardData } from "../data/sampleData";
+import { getSuspectedIncidents } from "../services/incidentService";
 import { dateInputValue, formatShortDate } from "../utils/format";
+import { humanize } from "../utils/labels";
 import { BarChart, TrendChart } from "../components/common/ChartCards";
 import PageHeading from "../components/common/PageHeading";
 import Alert from "../components/ui/Alert";
-import Badge from "../components/ui/Badge";
 import Button from "../components/ui/Button";
 import Card, { CardHeader } from "../components/ui/Card";
 import { useToast } from "../hooks/useToast";
@@ -13,9 +12,7 @@ import { useToast } from "../hooks/useToast";
 function AnalyticsPage() {
   const notify = useToast();
   const [data, setData] = useState(null);
-  const [source, setSource] = useState("loading");
   const [error, setError] = useState("");
-  const [report, setReport] = useState("");
   const [toDate, setToDate] = useState(() => dateInputValue(new Date()));
   const [fromDate, setFromDate] = useState(() => {
     const date = new Date();
@@ -25,17 +22,11 @@ function AnalyticsPage() {
 
   useEffect(() => {
     let active = true;
-    getDashboardData()
-      .then((result) => {
-        if (active) {
-          setData(result);
-          setSource("api");
-        }
-      })
+    getSuspectedIncidents({ includeSynthetic: false, limit: 200 })
+      .then((incidents) => { if (active) setData({ incidents }); })
       .catch((requestError) => {
         if (active) {
-          setData(getSampleDashboardData());
-          setSource("sample");
+          setData({ incidents: [] });
           setError(requestError.message || "Analytics API is unavailable.");
         }
       });
@@ -43,7 +34,7 @@ function AnalyticsPage() {
   }, []);
 
   const filtered = useMemo(() => (data?.incidents || []).filter((incident) => {
-    const date = incident.timestamp ? new Date(incident.timestamp).toISOString().slice(0, 10) : "";
+    const date = incident.created_at ? new Date(incident.created_at).toISOString().slice(0, 10) : "";
     return (!fromDate || date >= fromDate) && (!toDate || date <= toDate);
   }), [data, fromDate, toDate]);
 
@@ -56,7 +47,7 @@ function AnalyticsPage() {
       const key = dateInputValue(current);
       result.push({
         label: formatShortDate(current),
-        value: filtered.filter((incident) => new Date(incident.timestamp).toISOString().slice(0, 10) === key).length,
+        value: filtered.filter((incident) => new Date(incident.created_at).toISOString().slice(0, 10) === key).length,
       });
       current.setDate(current.getDate() + 1);
     }
@@ -64,26 +55,30 @@ function AnalyticsPage() {
   }, [filtered, fromDate, toDate]);
 
   const violationCounts = useMemo(() => ["NO_HELMET", "NO_VEST"].map((violation) => ({
-    label: violation,
+    label: humanize(violation),
     value: filtered.filter((incident) => incident.violation_type === violation).length,
   })), [filtered]);
 
   const cameraCounts = useMemo(() => {
     const counts = new Map();
-    filtered.forEach((incident) => counts.set(incident.camera_id, (counts.get(incident.camera_id) || 0) + 1));
+    filtered.forEach((incident) => {
+      const camera = incident.camera_id || "Unassigned";
+      counts.set(camera, (counts.get(camera) || 0) + 1);
+    });
     return Array.from(counts, ([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value);
   }, [filtered]);
 
   function downloadReport() {
     const rows = [
-      ["date", "incident_id", "event_id", "camera_id", "violation_type", "confidence", "duration_seconds"],
+      ["detected_at", "incident_id", "camera_id", "worker_track_id", "violation_type", "review_status", "evidence_ratio", "duration_seconds"],
       ...filtered.map((incident) => [
-        incident.timestamp,
-        incident.id,
-        incident.event_id,
+        incident.created_at,
+        incident.incident_id,
         incident.camera_id,
+        incident.worker_track_id,
         incident.violation_type,
-        incident.confidence,
+        incident.review_status,
+        incident.peak_negative_ratio,
         incident.duration_seconds,
       ]),
     ];
@@ -94,36 +89,28 @@ function AnalyticsPage() {
     anchor.download = `safety-incidents-${fromDate || "all"}-to-${toDate || "all"}.csv`;
     anchor.click();
     URL.revokeObjectURL(url);
-    setReport(`CSV report prepared from ${filtered.length} ${source === "sample" ? "sample" : "loaded"} incident records.`);
     notify("CSV report downloaded.", "success");
   }
 
   return (
     <>
       <PageHeading
-        eyebrow="Safety performance"
-        title="Analytics & reports"
-        description="Explore incident records by date, violation type, and camera."
-        actions={<Button variant="primary" onClick={downloadReport} disabled={!data}><span>Export CSV</span></Button>}
+        title="Analytics"
+        description="Suspected incidents by day, type and camera."
+        actions={<Button variant="secondary" onClick={downloadReport} disabled={!data}>Export CSV</Button>}
       />
 
-      {source === "sample" && <Alert type="warning" title="Sample analytics">
-        API data is unavailable, so charts use clearly illustrative sample records only. Error: {error}
-      </Alert>}
-      {source === "api" && <div className="row" style={{ marginBottom: 14 }}><Badge variant="success">Live API data</Badge><span className="muted small-text">Analysis is limited to the latest 100 incidents returned by the API.</span></div>}
+      {error && <Alert type="warning" title="Backend unreachable">{error}</Alert>}
 
-      <Card className="section-spacer">
+      <Card>
         <div className="ui-card__body">
           <div className="filters">
             <label className="field"><span className="field__label">From</span><input className="input" type="date" value={fromDate} max={toDate || undefined} onChange={(event) => setFromDate(event.target.value)} /></label>
             <label className="field"><span className="field__label">To</span><input className="input" type="date" value={toDate} min={fromDate || undefined} onChange={(event) => setToDate(event.target.value)} /></label>
-            <Badge variant={source === "api" ? "success" : "warning"}>{source === "api" ? "API records" : source === "sample" ? "Sample records" : "Loading"}</Badge>
-            <span className="muted small-text">{filtered.length} records in selected range</span>
+            <span className="muted filters__count">{filtered.length} incidents in range</span>
           </div>
         </div>
       </Card>
-
-      {report && <Alert type="info" title="Report generated">{report} The export contains incident records, not an AI-generated safety assessment.</Alert>}
 
       {!data ? <div className="loading-state"><span className="loading-spinner" /> Loading analytics…</div> : (
         <div className="content-grid grid-2 section-spacer">
@@ -131,18 +118,16 @@ function AnalyticsPage() {
           <BarChart title="Incidents by violation type" description="Records within the selected range" items={violationCounts} />
           <BarChart title="Incidents by camera" description="Records within the selected range" items={cameraCounts} />
           <Card>
-            <CardHeader title="Safety trend" description="Recorded incident frequency, based on currently loaded records" />
+            <CardHeader title="Review outcome" description="What reviewers decided" />
             <div className="ui-card__body">
-              {daily.length === 0 ? <div className="empty-state">Select a valid date range.</div> : (
-                <>
-                  <div className="row" style={{ justifyContent: "space-between", marginBottom: 13 }}>
-                    <span className="muted">Incidents in range</span><strong>{filtered.length}</strong>
+              <dl className="kv-list kv-list--large">
+                {["PENDING_REVIEW", "CONFIRMED_VIOLATION", "DISMISSED", "INCONCLUSIVE"].map((status) => (
+                  <div key={status}>
+                    <dt>{humanize(status)}</dt>
+                    <dd>{filtered.filter((incident) => incident.review_status === status).length}</dd>
                   </div>
-                  <p className="muted small-text">
-                    This report summarizes stored incident records only. It does not infer risk or make safety decisions.
-                  </p>
-                </>
-              )}
+                ))}
+              </dl>
             </div>
           </Card>
         </div>

@@ -1,15 +1,13 @@
-import { demoCameras } from "../data/monitoringDemoData";
-
 const storageKey = "siteguard.cameras";
 
-export const initialCameras = demoCameras;
+export const initialCameras = [];
 
 export function loadCameraInventory() {
   const stored = window.localStorage.getItem(storageKey);
-  if (stored === null) return { cameras: initialCameras, isDemo: true };
+  if (stored === null) return { cameras: initialCameras };
   const cameras = JSON.parse(stored);
   if (!Array.isArray(cameras)) throw new Error("Saved camera configuration is invalid.");
-  return { cameras, isDemo: false };
+  return { cameras };
 }
 
 export function loadCameras() {

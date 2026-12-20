@@ -1,9 +1,3 @@
-import { getIncidents } from "./incidentService.js";
-
-export function getRecentMonitoringEvents() {
-  return getIncidents({ limit: 100 });
-}
-
 function countFrom(value, fallback = null) {
   if (typeof value === "number" && Number.isFinite(value)) return value;
   if (Array.isArray(value)) return value.length;

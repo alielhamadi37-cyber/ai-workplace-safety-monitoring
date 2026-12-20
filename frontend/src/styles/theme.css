@@ -1,67 +1,73 @@
-
+/*
+ * SiteGuard design tokens — minimal light theme.
+ * One accent colour (blue) for actions and focus; status colours are kept
+ * soft and only used to describe a state (compliant, pending, violation).
+ */
 :root {
   /* Brand */
-  --color-primary: #F59E0B;
-  --color-primary-hover: #D97706;
-  --color-primary-light: #FEF3C7;
-  --color-primary-contrast: #211605;
+  --color-primary: #2F6BFF;
+  --color-primary-hover: #1F57E5;
+  --color-primary-light: #EEF3FF;
+  --color-primary-contrast: #FFFFFF;
 
   /* Backgrounds */
-  --color-background: #F3F4F6;
+  --color-background: #F4F5F7;
   --color-surface: #FFFFFF;
-  --color-surface-muted: #FAFAFA;
-  --color-sidebar: #1F2937;
-  --color-sidebar-hover: #273449;
-  --color-sidebar-active: #334155;
-  --color-sidebar-text: #C4CAD4;
-  --color-sidebar-muted: #8992A2;
-  --color-monitor-background: #1F2937;
-  --color-monitor-foreground: #E5E7EB;
-  --color-monitor-success: #6EE7B7;
-  --color-monitor-danger: #FCA5A5;
-  --color-overlay: rgb(17 24 39 / 55%);
-  --color-overlay-soft: rgb(17 24 39 / 45%);
+  --color-surface-muted: #F9FAFB;
+  --color-sidebar: #F4F5F7;
+  --color-sidebar-hover: #ECEEF2;
+  --color-sidebar-active: #FFFFFF;
+  --color-sidebar-text: #3F4652;
+  --color-sidebar-muted: #8A919C;
+  --color-monitor-background: #14171C;
+  --color-monitor-foreground: #E8EAED;
+  --color-monitor-success: #6CE9A6;
+  --color-monitor-danger: #FDA29B;
+  --color-overlay: rgb(16 18 22 / 45%);
+  --color-overlay-soft: rgb(16 18 22 / 30%);
 
   /* Text */
-  --color-text: #111827;
-  --color-text-secondary: #6B7280;
-  --color-text-muted: #9CA3AF;
-  --color-success-text: #047857;
-  --color-warning-text: #92400E;
-  --color-danger-text: #B91C1C;
-  --color-info-text: #1D4ED8;
-  --color-neutral-text: #4B5563;
+  --color-text: #101318;
+  --color-text-secondary: #5D6675;
+  --color-text-muted: #6E7787;
+  --color-success-text: #067647;
+  --color-warning-text: #B54708;
+  --color-danger-text: #B42318;
+  --color-info-text: #1F57E5;
+  --color-neutral-text: #475467;
 
   /* Status */
-  --color-success: #10B981;
-  --color-success-bg: #D1FAE5;
+  --color-success: #12B76A;
+  --color-success-bg: #ECFDF3;
 
-  --color-warning: #F59E0B;
-  --color-warning-bg: #FEF3C7;
+  --color-warning: #F79009;
+  --color-warning-bg: #FFFAEB;
 
-  --color-danger: #EF4444;
-  --color-danger-bg: #FEE2E2;
+  --color-danger: #F04438;
+  --color-danger-bg: #FEF3F2;
 
-  --color-info: #3B82F6;
-  --color-info-bg: #DBEAFE;
+  --color-info: #2F6BFF;
+  --color-info-bg: #EEF3FF;
 
   /* Borders */
-  --color-border: #E5E7EB;
-  --color-border-soft: #F0F1F3;
-  --color-border-strong: #CBD5E1;
-  --color-switch-background: #D1D5DB;
+  --color-border: #E8EAEE;
+  --color-border-soft: #F0F2F5;
+  --color-border-strong: #D5D9E0;
+  --color-switch-background: #D5D9E0;
 
   /* Typography */
-  --font-family: Inter, system-ui, sans-serif;
+  --font-family: "Inter", "SF Pro Text", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, monospace;
 
   /* Radius */
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 16px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
 
   /* Shadows */
-  --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.05);
-  --shadow-modal: 0 15px 40px rgba(0, 0, 0, 0.18);
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 4%);
+  --shadow-raised: 0 1px 2px rgb(16 24 40 / 5%), 0 4px 12px rgb(16 24 40 / 5%);
+  --shadow-modal: 0 24px 48px rgb(16 24 40 / 14%);
 
   /* Spacing */
   --space-1: 4px;

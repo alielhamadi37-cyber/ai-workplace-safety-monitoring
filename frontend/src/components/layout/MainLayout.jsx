@@ -2,9 +2,11 @@ import { useState } from "react";
 import { Outlet } from "react-router-dom";
 import Header from "./Header";
 import Sidebar from "./Sidebar";
+import { usePendingIncidentAlerts } from "../../hooks/usePendingIncidentAlerts";
 
 function MainLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const pendingCount = usePendingIncidentAlerts();
 
   function closeSidebar() {
     setSidebarOpen(false);
@@ -12,7 +14,7 @@ function MainLayout() {
 
   return (
     <div className="app-shell">
-      <Sidebar open={sidebarOpen} onNavigate={closeSidebar} />
+      <Sidebar open={sidebarOpen} onNavigate={closeSidebar} pendingCount={pendingCount} />
       <button
         type="button"
         className={`mobile-overlay ${sidebarOpen ? "mobile-overlay--visible" : ""}`}
@@ -20,10 +22,12 @@ function MainLayout() {
         onClick={closeSidebar}
       />
       <div className="main-column">
-        <Header onMenuClick={() => setSidebarOpen(true)} />
-        <main className="main-content">
-          <Outlet />
-        </main>
+        <div className="main-sheet">
+          <Header onMenuClick={() => setSidebarOpen(true)} pendingCount={pendingCount} />
+          <main className="main-content">
+            <Outlet />
+          </main>
+        </div>
       </div>
     </div>
   );

@@ -91,14 +91,6 @@ p {
   padding: 4px 0 24px;
 }
 
-.brand__logo {
-  display: block;
-  width: 100%;
-  height: 88px;
-  border-radius: var(--radius-md);
-  object-fit: cover;
-  object-position: center;
-}
 
 .sidebar__section-label {
   padding: 13px 10px 8px;
@@ -162,26 +154,6 @@ p {
   border-top: 1px solid var(--color-sidebar-active);
 }
 
-.sidebar__system {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--color-sidebar-text);
-  font-size: 11px;
-}
-
-.sidebar__system-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--color-warning);
-}
-
-.sidebar__version {
-  margin-top: 8px;
-  color: var(--color-sidebar-muted);
-  font-size: 10px;
-}
 
 .main-column {
   width: calc(100% - 256px);
@@ -244,6 +216,22 @@ p {
 
 .mobile-menu {
   display: none;
+}
+
+.icon-button__badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--color-danger);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
 }
 
 .icon-button:hover {
@@ -334,168 +322,6 @@ p {
   display: flex;
   align-items: center;
   gap: 10px;
-}
-
-.dashboard-hero {
-  position: relative;
-  display: flex;
-  min-height: 214px;
-  align-items: center;
-  overflow: hidden;
-  margin-bottom: 20px;
-  padding: 26px 30px;
-  border: 1px solid var(--color-sidebar-active);
-  border-radius: var(--radius-lg);
-  color: var(--color-surface);
-  background:
-    radial-gradient(ellipse at 87% 45%, color-mix(in srgb, var(--color-primary) 20%, transparent), transparent 35%),
-    linear-gradient(115deg, var(--color-sidebar), var(--color-sidebar-active));
-  box-shadow: var(--shadow-card);
-}
-
-.dashboard-hero::after {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 4px;
-  background: repeating-linear-gradient(110deg, var(--color-primary) 0 18px, transparent 18px 30px);
-  content: "";
-  opacity: 0.9;
-}
-
-.dashboard-hero__copy {
-  position: relative;
-  z-index: 1;
-  max-width: 610px;
-}
-
-.dashboard-hero__eyebrow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--color-primary);
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.13em;
-}
-
-.dashboard-hero__pulse,
-.dashboard-hero__status-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--color-primary);
-}
-
-.dashboard-hero__copy h2 {
-  max-width: 470px;
-  margin-top: 12px;
-  font-size: clamp(22px, 2.8vw, 31px);
-  font-weight: 750;
-  letter-spacing: -0.045em;
-  line-height: 1.15;
-}
-
-.dashboard-hero__copy p {
-  max-width: 460px;
-  margin-top: 9px;
-  color: var(--color-sidebar-text);
-  font-size: 12px;
-}
-
-.dashboard-hero__footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 16px;
-  margin-top: 18px;
-}
-
-.dashboard-hero__status,
-.dashboard-hero__link {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 10px;
-  font-weight: 650;
-}
-
-.dashboard-hero__status {
-  color: var(--color-sidebar-text);
-}
-
-.dashboard-hero__status-dot {
-  background: var(--color-warning);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-warning) 18%, transparent);
-}
-
-.dashboard-hero__link {
-  color: var(--color-primary);
-}
-
-.dashboard-hero__link:hover {
-  color: var(--color-surface);
-}
-
-.dashboard-hero__graphic {
-  position: absolute;
-  top: 50%;
-  right: 7%;
-  display: grid;
-  width: 180px;
-  height: 180px;
-  place-items: center;
-  transform: translateY(-50%);
-}
-
-.dashboard-hero__ring {
-  position: absolute;
-  border: 1px solid color-mix(in srgb, var(--color-primary) 25%, transparent);
-  border-radius: 50%;
-}
-
-.dashboard-hero__ring--outer {
-  inset: 0;
-}
-
-.dashboard-hero__ring--inner {
-  inset: 19px;
-  border-style: dashed;
-  animation: orbit 32s linear infinite;
-}
-
-.dashboard-hero__shield {
-  display: grid;
-  width: 88px;
-  height: 88px;
-  place-items: center;
-  border: 1px solid color-mix(in srgb, var(--color-primary) 40%, transparent);
-  border-radius: 28px;
-  color: var(--color-primary);
-  background: color-mix(in srgb, var(--color-sidebar) 75%, transparent);
-  box-shadow: 0 0 45px color-mix(in srgb, var(--color-primary) 18%, transparent);
-  transform: rotate(-8deg);
-}
-
-.dashboard-hero__shield .icon {
-  transform: rotate(8deg);
-}
-
-.dashboard-hero__spark {
-  position: absolute;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--color-primary);
-  box-shadow: 0 0 13px var(--color-primary);
-}
-
-.dashboard-hero__spark--one { top: 22px; right: 27px; }
-.dashboard-hero__spark--two { bottom: 30px; left: 18px; width: 5px; height: 5px; }
-
-@keyframes orbit {
-  to { transform: rotate(360deg); }
 }
 
 .ui-button {
@@ -811,7 +637,6 @@ textarea:focus-visible {
 .monitor-stage__title { font-size: 15px; font-weight: 750; }
 .monitor-stage__text { margin-top: 7px; color: var(--color-sidebar-text); font-size: 11px; }
 .monitor-stage__tag { position: absolute; top: 14px; left: 14px; display: flex; align-items: center; gap: 7px; color: var(--color-monitor-foreground); font-size: 10px; }
-.monitor-stage__tag .sidebar__system-dot { background: var(--color-danger); }
 
 .detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }
 .detail-item__label { margin-bottom: 3px; color: var(--color-text-secondary); font-size: 10px; }
@@ -872,8 +697,6 @@ textarea:focus-visible {
   .grid-2,
   .assistant-layout { grid-template-columns: 1fr; }
   .topbar__profile-text { display: none; }
-  .dashboard-hero { min-height: 200px; padding: 22px; }
-  .dashboard-hero__graphic { right: -36px; opacity: 0.35; }
 }
 
 @media (max-width: 500px) {
@@ -887,8 +710,6 @@ textarea:focus-visible {
   .page-heading__actions > * { flex: 1; }
   .stat-card { min-height: 105px; }
   .stat-card__value { font-size: 24px; }
-  .dashboard-hero__graphic { right: -68px; opacity: 0.2; }
-  .dashboard-hero__footer { gap: 10px; }
   .topbar__actions { gap: 3px; }
   .ui-card__header { padding-right: 15px; padding-left: 15px; }
   .ui-card__body { padding-right: 15px; padding-left: 15px; }

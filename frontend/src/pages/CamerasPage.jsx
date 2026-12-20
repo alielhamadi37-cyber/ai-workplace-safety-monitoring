@@ -2,7 +2,6 @@ import { useState } from "react";
 import PageHeading from "../components/common/PageHeading";
 import Icon from "../components/common/Icon";
 import Alert from "../components/ui/Alert";
-import Badge from "../components/ui/Badge";
 import Button from "../components/ui/Button";
 import Card from "../components/ui/Card";
 import Modal from "../components/ui/Modal";
@@ -81,20 +80,15 @@ function CamerasPage() {
   return (
     <>
       <PageHeading
-        eyebrow="Site infrastructure"
-        title="Camera management"
-        description="Maintain a local camera inventory. Connection checks and stream configuration are not available in the backend yet."
+        title="Cameras"
+        description="The cameras you name here are suggested when you analyse a video. Saved in this browser."
         actions={<Button onClick={openCreate}><Icon name="plus" size={16} /> Add camera</Button>}
       />
 
-      <Alert type="info" title="Local-only camera list">
-        Camera management endpoints are not present in the current API. This list is stored in this browser only; the initial camera entries are sample placeholders and connection status is unverified.
-      </Alert>
-      {loadError && <Alert type="danger" title="Saved camera list could not be loaded">{loadError} Showing the built-in sample list instead.</Alert>}
+      {loadError && <Alert type="danger" title="Saved camera list could not be loaded">{loadError}</Alert>}
 
       <div className="row section-spacer" style={{ justifyContent: "space-between" }}>
         <div className="row"><strong>{cameras.length}</strong><span className="muted small-text">camera records</span></div>
-        <Badge variant="warning">Unverified connections</Badge>
       </div>
       {cameras.length === 0 ? (
         <Card className="section-spacer"><div className="empty-state">No cameras in this browser list. Add one to get started.</div></Card>
@@ -107,7 +101,6 @@ function CamerasPage() {
                   <span className="stat-card__icon"><Icon name="cameras" size={18} /></span>
                   <div><div className="camera-card__title">{camera.name}</div><div className="camera-card__id">{camera.id}</div></div>
                 </div>
-                <Badge variant="neutral">Unverified</Badge>
               </div>
               <div className="camera-card__meta">
                 <div className="row"><Icon name="location" size={14} />{camera.location || "Location not set"}</div>

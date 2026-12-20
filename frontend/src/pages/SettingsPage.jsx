@@ -103,9 +103,8 @@ function SettingsPage() {
   return (
     <>
       <PageHeading
-        eyebrow="Workspace & AI readiness"
         title="Settings"
-        description="Inspect backend connectivity, EXP04 AI package readiness, safety restrictions, and browser preferences."
+        description="Model status, backend connection and display preferences."
       />
 
       {preferenceError && <Alert type="danger" title="Browser storage error">{preferenceError}</Alert>}
@@ -113,12 +112,12 @@ function SettingsPage() {
       <div className="content-grid grid-2 section-spacer">
         <Card>
           <CardHeader
-            title="AI Model & Package Readiness"
-            description="Live readiness reported by /model/info and /model/health"
+            title="Detection model"
+            description="YOLO11n · EXP04"
             action={
               modelHealth && (
                 <Badge variant={modelHealth.real_inference_available ? "success" : "warning"}>
-                  {modelHealth.real_inference_available ? "Real inference ready" : modelHealth.status}
+                  {modelHealth.real_inference_available ? "Ready" : "Loads on next video"}
                 </Badge>
               )
             }
@@ -126,14 +125,14 @@ function SettingsPage() {
           <div className="ui-card__body stack">
             {modelHealth && modelInfo ? (
               <div className="detail-grid">
-                <div className="detail-item"><div className="detail-item__label">AI Package Installed</div><div className="detail-item__value">{modelInfo.package_installed ? "Yes (computer_vision_v1.0.0)" : "No"}</div></div>
-                <div className="detail-item"><div className="detail-item__label">Checkpoint Available</div><div className="detail-item__value">{modelInfo.checkpoint_available ? "Yes (EXP04 .pt)" : "No"}</div></div>
-                <div className="detail-item"><div className="detail-item__label">Inference Enabled</div><div className="detail-item__value">{modelInfo.inference_enabled ? "Yes" : "No"}</div></div>
-                <div className="detail-item"><div className="detail-item__label">Worker Initialized</div><div className="detail-item__value">{modelHealth.worker_initialized ? "Yes" : "No (lazy / unavailable)"}</div></div>
-                <div className="detail-item"><div className="detail-item__label">Device (Configured / Active)</div><div className="detail-item__value">{modelInfo.device_configured} / {modelHealth.device_active || "None"}</div></div>
-                <div className="detail-item"><div className="detail-item__label">Real Inference Available</div><div className="detail-item__value">{modelInfo.real_inference_available ? "Yes" : "No (Demo / Mock only)"}</div></div>
-                <div className="detail-item"><div className="detail-item__label">Prototype Safety Policy</div><div className="detail-item__value">production_approved={String(modelInfo.safety_policy.production_approved)} · human_review_required={String(modelInfo.safety_policy.human_review_required)} · automatic_alerts={String(modelInfo.safety_policy.automatic_alerts)}</div></div>
-                <div className="detail-item"><div className="detail-item__label">EXP04 Evaluation Metrics</div><div className="detail-item__value">P={modelInfo.evaluation_metrics.precision} · R={modelInfo.evaluation_metrics.recall} · mAP50={modelInfo.evaluation_metrics.map50}</div></div>
+                <div className="detail-item"><div className="detail-item__label">AI package</div><div className="detail-item__value">{modelInfo.package_installed ? "Yes (computer_vision_v1.0.0)" : "No"}</div></div>
+                <div className="detail-item"><div className="detail-item__label">Model weights</div><div className="detail-item__value">{modelInfo.checkpoint_available ? "Yes (EXP04 .pt)" : "No"}</div></div>
+                <div className="detail-item"><div className="detail-item__label">Inference enabled</div><div className="detail-item__value">{modelInfo.inference_enabled ? "Yes" : "No"}</div></div>
+                <div className="detail-item"><div className="detail-item__label">Model loaded</div><div className="detail-item__value">{modelHealth.worker_initialized ? "Yes" : "Not yet (starts with the first video)"}</div></div>
+                <div className="detail-item"><div className="detail-item__label">Device (configured / active)</div><div className="detail-item__value">{modelInfo.device_configured} / {modelHealth.device_active || "None"}</div></div>
+                <div className="detail-item"><div className="detail-item__label">Ready to analyse</div><div className="detail-item__value">{modelInfo.real_inference_available ? "Yes" : "No"}</div></div>
+                <div className="detail-item"><div className="detail-item__label">Human review</div><div className="detail-item__value">{modelInfo.safety_policy.human_review_required ? "Required for every incident" : "Optional"}</div></div>
+                <div className="detail-item"><div className="detail-item__label">Test accuracy</div><div className="detail-item__value">Precision {modelInfo.evaluation_metrics.precision} · Recall {modelInfo.evaluation_metrics.recall} · mAP50 {modelInfo.evaluation_metrics.map50}</div></div>
               </div>
             ) : (
               <div className="muted small-text">{healthError ? "Backend model endpoints unreachable." : "Loading model readiness…"}</div>
@@ -143,33 +142,33 @@ function SettingsPage() {
 
         <Card>
           <CardHeader
-            title="Backend API & Database Health"
-            description="Verifies /health and PostgreSQL connectivity"
+            title="Backend"
+            description="API and database connection"
             action={<Button variant="secondary" size="small" onClick={checkConnection} loading={checking}><Icon name="refresh" size={14} /> Check connection</Button>}
           />
           <div className="ui-card__body stack">
             <div className="row" style={{ justifyContent: "space-between" }}>
-              <span className="muted">Configured API base URL</span>
+              <span className="muted">API address</span>
               <code>{getApiBaseUrl()}</code>
             </div>
             {health && (
               <div className="row" style={{ justifyContent: "space-between" }}>
                 <span className="muted">API & Database</span>
                 <Badge variant={health.status === "healthy" ? "success" : "danger"}>
-                  {health.status} · DB {health.database}
+                  {health.status === "healthy" ? "Connected" : `Problem · database ${health.database}`}
                 </Badge>
               </div>
             )}
             {healthError && <Alert type="danger" title="Connection failed">{healthError}</Alert>}
-            <Alert type="info" title="Notification & confirmation restrictions">
-              Automatic Telegram, email, and webhook alerts are disabled (`automatic_alerts = false`). Violations cannot be auto-confirmed without human review.
+            <Alert type="info" title="Alerts">
+              Telegram alerts are sent as a suspected incident to review. A violation is only confirmed by a person.
             </Alert>
           </div>
         </Card>
       </div>
 
       <Card className="section-spacer">
-        <CardHeader title="Browser display preferences" description="Stored in this browser's localStorage only." />
+        <CardHeader title="Display" description="Saved in this browser." />
         <div className="ui-card__body stack">
           <PreferenceToggle
             title="Show incident alert banners"
