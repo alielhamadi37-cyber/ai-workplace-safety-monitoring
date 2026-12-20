@@ -210,6 +210,30 @@ def _copy_evidence_index(run_dir: Path, job_dir: Path, provided_index: Any = Non
     return sorted(set(copied.values()))
 
 
+def _evidence_by_incident(job_dir: Path, job_id: str) -> dict[str, dict[str, Any]]:
+    """Map incident_id -> controlled evidence image URLs from the published (safe) index."""
+    index_path = job_dir / "evidence_index.json"
+    if not index_path.is_file():
+        return {}
+    try:
+        index = json.loads(index_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    entries = index if isinstance(index, list) else index.get("incidents", []) if isinstance(index, dict) else []
+    base = f"/processing/jobs/{job_id}/evidence"
+    mapping: dict[str, dict[str, Any]] = {}
+    for entry in entries:
+        if not isinstance(entry, dict) or not entry.get("incident_id"):
+            continue
+        refs: dict[str, Any] = {"evidence_timestamp_seconds": entry.get("timestamp_seconds")}
+        for key, url_key in (("annotated_image", "annotated_image_url"), ("original_image", "original_image_url")):
+            ref = entry.get(key)
+            if isinstance(ref, str) and ref.startswith("evidence/"):
+                refs[url_key] = f"{base}/{ref}"
+        mapping[str(entry["incident_id"])] = refs
+    return mapping
+
+
 def _browser_compatible_video(source: Path, job_dir: Path, timeout_seconds: float = 900.0) -> Path:
     ffmpeg = shutil.which("ffmpeg")
     ffprobe = shutil.which("ffprobe")
@@ -379,6 +403,7 @@ def execute_processing_job(
         observations = result.get("observations") or []
         _store_observations(db, session.session_id, observations)
 
+        evidence_map = _evidence_by_incident(job_out_dir, session.job_id)
         # Keep the package's session/event payload for traceability while mapping
         # every persisted record to this application's processing session.
         for raw_event in result.get("events") or []:
@@ -392,10 +417,14 @@ def execute_processing_job(
                 fallback_camera_id=session.camera_id,
                 application_session_id=session.session_id,
             )
-            if event_model.incident.evidence_references is not None:
+            per_incident = evidence_map.get(event_model.incident.incident_id)
+            if per_incident or event_model.incident.evidence_references is not None:
                 event_model.incident.evidence_references = {
+                    "job_id": session.job_id,
                     "index_url": f"/processing/jobs/{session.job_id}/evidence" if evidence_refs else None,
+                    "annotated_video_url": f"/processing/jobs/{session.job_id}/video" if annotated_relpath else None,
                     "artifacts": evidence_refs,
+                    **(per_incident or {}),
                 }
             ingest_lifecycle_event(
                 db,

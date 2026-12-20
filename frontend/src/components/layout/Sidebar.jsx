@@ -24,6 +24,9 @@ function Sidebar({ open, onNavigate }) {
         if (!active) return;
         if (health.real_inference_available) {
           setStatusLabel("EXP04 model ready");
+        } else if (health.status === "degraded" && !String(health.reason || "").includes("failed")) {
+          // Files verified; the worker is idle and reloads on the next processing job.
+          setStatusLabel("EXP04 ready · loads on next job");
         } else if (health.mock_inference_allowed) {
           setStatusLabel("AI absent · Mock permitted");
         } else {

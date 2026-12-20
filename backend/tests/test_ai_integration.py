@@ -737,6 +737,41 @@ class TestAIIntegrationBackend(unittest.TestCase):
         session = db.query(ProcessingSession).filter_by(job_id=job_id).one()
         return db, session
 
+    def test_13_incident_gets_its_own_evidence_image_url(self):
+        job_id = "job-evidence"
+        run_dir = self.output_dir / job_id
+        (run_dir / "evidence").mkdir(parents=True)
+        (run_dir / "evidence" / "inc-ev_annotated.jpg").write_bytes(b"jpg-annotated")
+        (run_dir / "evidence" / "inc-ev_original.jpg").write_bytes(b"jpg-original")
+        evidence_index = [{
+            "incident_id": "inc-ev", "event_id": "evt-ev", "source_frame": 10, "timestamp_seconds": 2.0,
+            "original_image": "evidence/inc-ev_original.jpg", "annotated_image": "evidence/inc-ev_annotated.jpg",
+        }]
+        event = {
+            "schema_version": "1.0.0", "event_id": "evt-ev", "event_type": "INCIDENT_OPENED", "timestamp_seconds": 2.0,
+            "incident": {
+                "incident_id": "inc-ev", "session_id": "pipe", "source_video": "input.mp4", "model_id": "EXP04",
+                "model_version": "1.0.0", "track_id": 1, "equipment": "helmet", "violation_type": "no-helmet",
+                "status": "OPEN", "review_status": "PENDING_REVIEW", "opened_at_seconds": 2.0,
+                "negative_observations": 4, "peak_negative_ratio": 0.8,
+                "human_review_required": True, "confirmed_violation": False,
+            },
+            "human_review_required": True, "automatic_alerts": False,
+        }
+        result = {"summary": {"source_complete": True}, "events": [event], "observations": [],
+                  "video_path": None, "run_dir": str(run_dir), "evidence_index": evidence_index}
+        db, session = self._run_fixed_result_job(job_id, result)
+        self.assertEqual(session.status, "COMPLETED", session.error_message)
+        incident = db.query(SuspectedIncident).filter_by(incident_id="inc-ev").one()
+        refs = incident.evidence_references
+        db.close()
+        self.assertEqual(refs["job_id"], job_id)
+        self.assertEqual(refs["evidence_timestamp_seconds"], 2.0)
+        image = self.client.get(refs["annotated_image_url"])
+        self.assertEqual(image.status_code, 200)
+        self.assertEqual(image.content, b"jpg-annotated")
+        self.assertEqual(self.client.get(refs["original_image_url"]).content, b"jpg-original")
+
     def test_12_incomplete_video_never_completes_successfully(self):
         result = {"summary": {"source_complete": False, "processed_frames": 2}, "events": [], "observations": [], "video_path": None}
         db, session = self._run_fixed_result_job("job-incomplete", result)

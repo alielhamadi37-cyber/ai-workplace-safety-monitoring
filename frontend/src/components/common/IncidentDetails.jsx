@@ -1,5 +1,61 @@
 import Badge from "../ui/Badge";
+import Button from "../ui/Button";
+import { useState } from "react";
+import { getApiUrl } from "../../services/api";
 import { formatConfidence, formatDate, formatDuration, isHttpUrl } from "../../utils/format";
+
+function IncidentEvidence({ incident }) {
+  const refs = incident.evidence_references || {};
+  const [view, setView] = useState("annotated");
+  const imageRef = view === "annotated" ? refs.annotated_image_url : refs.original_image_url;
+  const startAt = Math.max(0, Number(incident.opened_at_seconds || 0) - 1);
+
+  if (!refs.annotated_image_url && !refs.original_image_url && !refs.annotated_video_url) {
+    return (
+      <div className="empty-state" style={{ minHeight: 90 }}>
+        No evidence image for this incident. Incidents processed before evidence linking was added have none: re-run the video to get them.
+      </div>
+    );
+  }
+
+  return (
+    <div className="stack">
+      {(refs.annotated_image_url || refs.original_image_url) && (
+        <div className="stack" style={{ gap: 8 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+            <strong>Evidence frame{refs.evidence_timestamp_seconds != null ? ` · ${Number(refs.evidence_timestamp_seconds).toFixed(1)}s` : ""}</strong>
+            {refs.annotated_image_url && refs.original_image_url && (
+              <div style={{ display: "flex", gap: 6 }}>
+                <Button size="small" variant={view === "annotated" ? "primary" : "secondary"} onClick={() => setView("annotated")}>Annotated</Button>
+                <Button size="small" variant={view === "original" ? "primary" : "secondary"} onClick={() => setView("original")}>Original</Button>
+              </div>
+            )}
+          </div>
+          {imageRef && (
+            <a href={getApiUrl(imageRef)} target="_blank" rel="noreferrer">
+              <img
+                src={getApiUrl(imageRef)}
+                alt={`${view} evidence frame for incident ${incident.incident_id}`}
+                style={{ width: "100%", maxHeight: 320, objectFit: "contain", borderRadius: "var(--radius-md)", background: "var(--color-background)" }}
+              />
+            </a>
+          )}
+        </div>
+      )}
+      {refs.annotated_video_url && (
+        <div className="stack" style={{ gap: 8 }}>
+          <strong>Annotated video from {startAt.toFixed(1)}s</strong>
+          <video
+            controls
+            preload="metadata"
+            src={`${getApiUrl(refs.annotated_video_url)}#t=${startAt}`}
+            style={{ width: "100%", maxHeight: 320, borderRadius: "var(--radius-md)", background: "#000" }}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
 
 function IncidentDetails({ incident }) {
   if (!incident) return null;
@@ -13,6 +69,7 @@ function IncidentDetails({ incident }) {
         <div className="ui-alert ui-alert--info">
           Human review required ({incident.human_review_required ? "true" : "false"}). Closing an incident does not confirm a violation.
         </div>
+        <IncidentEvidence incident={incident} />
         <div className="detail-grid">
           <div className="detail-item"><div className="detail-item__label">Incident UUID</div><div className="detail-item__value">{incident.incident_id}</div></div>
           <div className="detail-item"><div className="detail-item__label">Session UUID</div><div className="detail-item__value">{incident.session_id}</div></div>
