@@ -1,3 +1,5 @@
+import { getAccessToken } from "./authService";
+
 const API_BASE_URL = (import.meta.env?.VITE_API_BASE_URL || "/api").replace(/\/+$/, "");
 
 export class ApiError extends Error {
@@ -10,8 +12,10 @@ export class ApiError extends Error {
 
 export async function apiRequest(path, options = {}) {
   const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
+  const token = getAccessToken();
   const headers = {
     Accept: "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...(options.body && !isFormData ? { "Content-Type": "application/json" } : {}),
     ...options.headers,
   };

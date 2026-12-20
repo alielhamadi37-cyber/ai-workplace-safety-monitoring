@@ -3,6 +3,7 @@ import { NavLink } from "react-router-dom";
 import { getModelHealth } from "../../services/modelService";
 import Icon from "../common/Icon";
 import BrandMark from "./BrandMark";
+import { useAuth } from "../../auth/useAuth";
 
 const menu = [
   { to: "/dashboard", label: "Overview", icon: "dashboard" },
@@ -48,6 +49,8 @@ function SidebarLink({ item, onNavigate, pendingCount }) {
 function Sidebar({ open, onNavigate, pendingCount = 0 }) {
   const [health, setHealth] = useState(null);
   const [offline, setOffline] = useState(false);
+  const { user, logout } = useAuth();
+  const username = user?.username || "admin";
 
   useEffect(() => {
     let active = true;
@@ -89,11 +92,14 @@ function Sidebar({ open, onNavigate, pendingCount = 0 }) {
           </div>
         </div>
         <div className="sidebar__user">
-          <span className="sidebar__avatar" aria-hidden="true">SA</span>
-          <div>
-            <div className="sidebar__user-name">Safety Admin</div>
-            <div className="sidebar__user-role">Human review required</div>
+          <span className="sidebar__avatar" aria-hidden="true">{username.slice(0, 2).toUpperCase()}</span>
+          <div className="sidebar__user-info">
+            <div className="sidebar__user-name">{username}</div>
+            <div className="sidebar__user-role">Administrator</div>
           </div>
+          <button type="button" className="icon-button sidebar__logout" onClick={logout} aria-label="Sign out" title="Sign out">
+            <Icon name="logout" size={18} />
+          </button>
         </div>
       </div>
     </aside>
