@@ -1,4 +1,4 @@
-import { apiRequest } from "./api";
+import { apiRequest } from "./api.js";
 
 const STORAGE_KEY = "siteguard.session";
 
