@@ -16,7 +16,8 @@ import {
   getProcessingJobSummary,
   listProcessingJobs,
 } from "../../services/processingService";
-import { formatDate, formatDuration } from "../../utils/format";
+import { formatDate } from "../../utils/format";
+import { humanize } from "../../utils/labels";
 
 function stateBadgeVariant(state) {
   if (state === "COMPLIANT" || state === "PRESENT") return "success";
@@ -31,7 +32,7 @@ function jobStatusVariant(status) {
   return "warning";
 }
 
-function VideoProcessingPanel({ cameras = [] }) {
+function VideoProcessingPanel() {
   const [modelHealth, setModelHealth] = useState(null);
   const [healthError, setHealthError] = useState("");
   const [jobs, setJobs] = useState([]);
@@ -44,12 +45,14 @@ function VideoProcessingPanel({ cameras = [] }) {
   const [frameSkip, setFrameSkip] = useState(0);
 
   const [file, setFile] = useState(null);
-  const [cameraId, setCameraId] = useState(cameras[0]?.id || "CAM-01");
-  const processingFps = "5";
-  const [inferenceMode, setInferenceMode] = useState("auto");
+  const [cameraId, setCameraId] = useState("");
+  const processingFps = 5;
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [loadingDetails, setLoadingDetails] = useState(false);
+
+  // Camera names already used in analysed videos (real data from the backend).
+  const knownCameras = [...new Set(jobs.map((job) => job.camera_id).filter(Boolean))];
 
   const loadJobDetails = useCallback(async (jobId, { skip = 0, workerState = "" } = {}) => {
     setLoadingDetails(true);
@@ -147,10 +150,10 @@ function VideoProcessingPanel({ cameras = [] }) {
     try {
       const created = await createProcessingJob({
         file,
-        cameraId: cameraId || null,
-        processingFps: Number(processingFps) || 5,
+        cameraId: cameraId.trim() || null,
+        processingFps,
         saveVideo: true,
-        inferenceMode,
+        inferenceMode: "auto",
       });
       setFile(null);
       setFrameSkip(0);
@@ -177,27 +180,20 @@ function VideoProcessingPanel({ cameras = [] }) {
       )}
 
       {modelHealth && !modelHealth.real_inference_available && (
-        <Alert type="warning" title="Real EXP04 inference unavailable">
-          {modelHealth.reason} Real inference requests will return HTTP 503 rather than silently substituting mock results.
-          {modelHealth.mock_inference_allowed && " Explicit mock inference mode can be selected for integration testing."}
+        <Alert type="warning" title="Detection model not loaded yet">
+          {modelHealth.reason || "The model loads when the first video is analysed."}
         </Alert>
       )}
 
       <Card>
         <CardHeader
-          title="Submit video for PPE processing"
-          description="Processed-video mode runs EXP04 on complete video files (not continuous CCTV streaming). Human review is required."
-          action={
-            modelHealth && (
-              <Badge variant={modelHealth.real_inference_available ? "success" : modelHealth.mock_inference_allowed ? "warning" : "danger"}>
-                {modelHealth.real_inference_available
-                  ? "EXP04 Ready"
-                  : modelHealth.mock_inference_allowed
-                    ? "Real Unavailable · Mock Permitted"
-                    : "Inference Unavailable"}
-              </Badge>
-            )
-          }
+          title="Analyse a site video"
+          description="Upload a recorded video. The model checks every worker for a hard hat and a vest, five times per second."
+          action={modelHealth && (
+            <Badge variant={modelHealth.real_inference_available ? "success" : "warning"}>
+              {modelHealth.real_inference_available ? "Model ready" : "Model loading"}
+            </Badge>
+          )}
         />
         <div className="ui-card__body">
           <form className="filters" onSubmit={handleSubmit}>
@@ -212,43 +208,22 @@ function VideoProcessingPanel({ cameras = [] }) {
             </label>
 
             <label className="field">
-              <span className="field__label">Camera / Source ID</span>
-              <select className="select" value={cameraId} onChange={(e) => setCameraId(e.target.value)}>
-                {cameras.map((cam) => (
-                  <option key={cam.id} value={cam.id}>{cam.id} · {cam.name}</option>
-                ))}
-                {!cameras.some((c) => c.id === "CAM-UPLOAD") && (
-                  <option value="CAM-UPLOAD">CAM-UPLOAD · Manual Upload</option>
-                )}
-              </select>
-            </label>
-
-            <label className="field">
-              <span className="field__label">Processing FPS (validated)</span>
+              <span className="field__label">Camera</span>
               <input
                 className="input"
-                type="number"
-                min="5"
-                max="5"
-                step="1"
-                value={processingFps}
-                readOnly
+                list="camera-options"
+                placeholder="e.g. Grue Nord"
+                value={cameraId}
+                onChange={(e) => setCameraId(e.target.value)}
               />
-            </label>
-
-            <label className="field">
-              <span className="field__label">Inference mode</span>
-              <select className="select" value={inferenceMode} onChange={(e) => setInferenceMode(e.target.value)}>
-                <option value="auto">Real EXP04 (auto)</option>
-                {modelHealth?.mock_inference_allowed && (
-                  <option value="mock">Explicit Mock Adapter (test only)</option>
-                )}
-              </select>
+              <datalist id="camera-options">
+                {knownCameras.map((name) => <option key={name} value={name} />)}
+              </datalist>
             </label>
 
             <div className="field" style={{ alignSelf: "end" }}>
               <Button type="submit" loading={submitting}>
-                <Icon name="monitoring" size={15} /> Start processing job
+                <Icon name="plus" size={16} /> Analyse video
               </Button>
             </div>
           </form>
@@ -264,17 +239,17 @@ function VideoProcessingPanel({ cameras = [] }) {
       <div className="content-grid grid-2">
         <Card>
           <CardHeader
-            title="Processing jobs"
-            description="Recent video processing sessions"
+            title="Analysed videos"
+            description="Select one to see its results"
             action={<Button variant="secondary" size="small" onClick={refreshAll}><Icon name="refresh" size={14} /> Refresh</Button>}
           />
           {jobs.length === 0 ? (
-            <div className="empty-state">No video processing jobs have been submitted yet.</div>
+            <div className="empty-state">No video analysed yet. Upload one above to get started.</div>
           ) : (
             <div className="table-wrap">
               <table className="data-table">
                 <thead>
-                  <tr><th>Job</th><th>Source</th><th>Mode</th><th>Status</th><th>Created</th></tr>
+                  <tr><th>Video</th><th>Camera</th><th>Status</th><th>Uploaded</th></tr>
                 </thead>
                 <tbody>
                   {jobs.map((job) => (
@@ -289,18 +264,10 @@ function VideoProcessingPanel({ cameras = [] }) {
                         loadJobDetails(job.job_id, { skip: 0, workerState: frameStateFilter });
                       }}
                     >
-                      <td>
-                        <div className="table-primary">{job.job_id}</div>
-                        <div className="table-secondary">{job.camera_id || "No camera"}</div>
-                      </td>
-                      <td>{job.source_video}</td>
-                      <td>
-                        <Badge variant={job.is_mock ? "warning" : "info"}>
-                          {job.is_mock ? "MOCK" : job.inference_mode.toUpperCase()}
-                        </Badge>
-                      </td>
-                      <td><Badge variant={jobStatusVariant(job.status)}>{job.status}</Badge></td>
-                      <td>{formatDate(job.created_at)}</td>
+                      <td>{job.original_filename || job.source_video}</td>
+                      <td>{job.camera_id || "—"}</td>
+                      <td><Badge variant={jobStatusVariant(job.status)}>{humanize(job.status)}</Badge></td>
+                      <td className="muted">{formatDate(job.created_at)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -311,26 +278,25 @@ function VideoProcessingPanel({ cameras = [] }) {
 
         <Card>
           <CardHeader
-            title="Annotated output video"
-            description={selectedJob ? `${selectedJob.job_id} · ${selectedJob.model_id} v${selectedJob.model_version}` : "Select a job to inspect output"}
-            action={selectedJob?.is_mock && <Badge variant="warning">MOCK OUTPUT · NOT REAL YOLO</Badge>}
+            title="Annotated video"
+            description={selectedJob ? `${selectedJob.original_filename || selectedJob.source_video} · ${selectedJob.model_id} v${selectedJob.model_version}` : "Select a video to see the detections"}
           />
           <div className="ui-card__body">
             {!selectedJob ? (
-              <div className="empty-state">Select a processing job to view results.</div>
+              <div className="empty-state">Select a video to view results.</div>
             ) : selectedJob.status === "FAILED" ? (
-              <Alert type="danger" title="Processing job failed">
+              <Alert type="danger" title="Analysis failed">
                 {selectedJob.error_message || "Inference failed."}
               </Alert>
             ) : selectedJob.status !== "COMPLETED" ? (
               <div className="loading-state">
-                <span className="loading-spinner" /> Job status: {selectedJob.status}…
+                <span className="loading-spinner" /> {humanize(selectedJob.status)}…
               </div>
             ) : selectedJob.annotated_video_available && selectedJob.annotated_video_url ? (
               <video
                 key={selectedJob.job_id}
                 controls
-                style={{ width: "100%", borderRadius: "var(--radius-md)", background: "#111827" }}
+                className="job-video"
                 src={getApiUrl(selectedJob.annotated_video_url)}
               />
             ) : (
@@ -346,41 +312,37 @@ function VideoProcessingPanel({ cameras = [] }) {
             <Card className="monitoring-kpi">
               <span className="monitoring-kpi__icon monitoring-kpi__icon--blue"><Icon name="monitoring" size={18} /></span>
               <div className="monitoring-kpi__body">
-                <span className="monitoring-kpi__label">Processed Frames</span>
+                <span className="monitoring-kpi__label">Frames analysed</span>
                 <strong className="monitoring-kpi__value">{adapted.processedFrames ?? "—"}</strong>
-                <span className="monitoring-kpi__note">Throughput: {adapted.throughputFps != null ? `${adapted.throughputFps} FPS` : "—"}</span>
+                <span className="monitoring-kpi__note">{adapted.throughputFps != null ? `${Number(adapted.throughputFps).toFixed(1)} frames per second` : "—"}</span>
               </div>
             </Card>
             <Card className="monitoring-kpi">
               <span className="monitoring-kpi__icon monitoring-kpi__icon--amber"><Icon name="worker" size={18} /></span>
               <div className="monitoring-kpi__body">
-                <span className="monitoring-kpi__label">Worker Observations</span>
-                <strong className="monitoring-kpi__value">{adapted.workerObservations ?? "—"}</strong>
-                <span className="monitoring-kpi__note">
-                  {adapted.sessionTrackCount != null
-                    ? `${adapted.sessionTrackCount} session-local track ID(s) · not unique identities`
-                    : "Observations are per-frame, not unique workers"}
-                </span>
+                <span className="monitoring-kpi__label">Workers tracked</span>
+                <strong className="monitoring-kpi__value">{adapted.sessionTrackCount ?? "—"}</strong>
+                <span className="monitoring-kpi__note">{adapted.workerObservations ?? "—"} observations</span>
               </div>
             </Card>
             <Card className="monitoring-kpi">
               <span className="monitoring-kpi__icon monitoring-kpi__icon--green"><Icon name="shield" size={18} /></span>
               <div className="monitoring-kpi__body">
-                <span className="monitoring-kpi__label">Compliant / Unknown</span>
+                <span className="monitoring-kpi__label">Compliant / unclear</span>
                 <strong className="monitoring-kpi__value">
                   {adapted.compliantObservations ?? "—"} / {adapted.unknownObservations ?? "—"}
                 </strong>
-                <span className="monitoring-kpi__note">UNKNOWN is kept separate and never counted as COMPLIANT</span>
+                <span className="monitoring-kpi__note">Unclear is never counted as compliant</span>
               </div>
             </Card>
             <Card className="monitoring-kpi">
               <span className="monitoring-kpi__icon monitoring-kpi__icon--red"><Icon name="incidents" size={18} /></span>
               <div className="monitoring-kpi__body">
-                <span className="monitoring-kpi__label">Suspected / Confirmed</span>
+                <span className="monitoring-kpi__label">Suspected / confirmed</span>
                 <strong className="monitoring-kpi__value">
                   {adapted.suspectedIncidents} / {adapted.confirmedViolations}
                 </strong>
-                <span className="monitoring-kpi__note">Human review required · automatic_alerts = false</span>
+                <span className="monitoring-kpi__note">Confirmed only after human review</span>
               </div>
             </Card>
           </section>
@@ -388,36 +350,30 @@ function VideoProcessingPanel({ cameras = [] }) {
           <div className="content-grid grid-2">
             <Card>
               <CardHeader
-                title="Suspected incidents (this session)"
-                description="Human review is required. Closing an incident does not confirm a violation."
+                title="Suspected incidents in this video"
+                description="Review them on the Incidents page"
               />
               {jobIncidents.length === 0 ? (
-                <div className="empty-state">No suspected incidents in this session.</div>
+                <div className="empty-state">No suspected incident in this video.</div>
               ) : (
                 <div className="table-wrap">
                   <table className="data-table">
                     <thead>
-                      <tr><th>Incident</th><th>Track</th><th>Violation</th><th>Lifecycle</th><th>Review</th><th>Video Window</th><th>Evidence</th></tr>
+                      <tr><th>Worker</th><th>Violation</th><th>Status</th><th>In video</th><th>Evidence</th></tr>
                     </thead>
                     <tbody>
                       {jobIncidents.map((inc) => (
                         <tr key={inc.incident_id}>
-                          <td>
-                            <div className="table-primary">{inc.incident_id}</div>
-                            <div className="table-secondary">Ratio: {inc.peak_negative_ratio ?? "—"}</div>
-                          </td>
-                          <td>#{inc.worker_track_id}</td>
-                          <td><Badge variant="danger">{inc.violation_type}</Badge></td>
-                          <td><Badge variant="neutral">{inc.lifecycle_status}</Badge></td>
-                          <td><Badge variant={inc.confirmed_violation ? "danger" : "warning"}>{inc.review_status}</Badge></td>
-                          <td>
-                            {inc.opened_at_seconds.toFixed(1)}s → {inc.closed_at_seconds != null ? `${inc.closed_at_seconds.toFixed(1)}s` : "OPEN"}
-                            {inc.duration_seconds != null ? ` (${formatDuration(inc.duration_seconds)})` : ""}
+                          <td className="num">#{inc.worker_track_id}</td>
+                          <td><Badge variant="danger">{humanize(inc.violation_type)}</Badge></td>
+                          <td><Badge variant={inc.confirmed_violation ? "danger" : "warning"}>{humanize(inc.review_status)}</Badge></td>
+                          <td className="num">
+                            {inc.opened_at_seconds.toFixed(1)}s → {inc.closed_at_seconds != null ? `${inc.closed_at_seconds.toFixed(1)}s` : "open"}
                           </td>
                           <td>
                             {inc.evidence_references?.index_url ? (
-                              <a href={getApiUrl(inc.evidence_references.index_url)} target="_blank" rel="noreferrer">Open evidence index</a>
-                            ) : "?"}
+                              <a className="text-link" href={getApiUrl(inc.evidence_references.index_url)} target="_blank" rel="noreferrer">Open</a>
+                            ) : "—"}
                           </td>
                         </tr>
                       ))}
@@ -429,8 +385,8 @@ function VideoProcessingPanel({ cameras = [] }) {
 
             <Card>
               <CardHeader
-                title="Worker & PPE frame observations"
-                description={`${framesData.total} observations · Lifecycle events: ${jobEvents.length}`}
+                title="Frame by frame"
+                description={`${framesData.total} observations · ${jobEvents.length} incident events`}
                 action={
                   <select
                     className="select"
@@ -445,10 +401,10 @@ function VideoProcessingPanel({ cameras = [] }) {
                       }
                     }}
                   >
-                    <option value="">All worker states</option>
-                    <option value="COMPLIANT">COMPLIANT</option>
-                    <option value="UNKNOWN">UNKNOWN</option>
-                    <option value="SUSPECTED_VIOLATION">SUSPECTED_VIOLATION</option>
+                    <option value="">All states</option>
+                    <option value="COMPLIANT">Compliant</option>
+                    <option value="UNKNOWN">Unknown</option>
+                    <option value="SUSPECTED_VIOLATION">Suspected</option>
                   </select>
                 }
               />
@@ -461,17 +417,17 @@ function VideoProcessingPanel({ cameras = [] }) {
                   <div className="table-wrap">
                     <table className="data-table">
                       <thead>
-                        <tr><th>Frame</th><th>Video Time</th><th>Track</th><th>Worker</th><th>Helmet</th><th>Vest</th></tr>
+                        <tr><th>Frame</th><th>Time</th><th>Worker</th><th>State</th><th>Hard hat</th><th>Vest</th></tr>
                       </thead>
                       <tbody>
                         {framesData.items.map((obs) => (
                           <tr key={obs.id}>
-                            <td>#{obs.frame_index}</td>
-                            <td>{obs.timestamp_seconds.toFixed(2)}s</td>
-                            <td>{obs.worker_track_id ?? "—"}</td>
-                            <td><Badge variant={stateBadgeVariant(obs.worker_state)}>{obs.worker_state}</Badge></td>
-                            <td><Badge variant={stateBadgeVariant(obs.helmet_state)}>{obs.helmet_state}</Badge></td>
-                            <td><Badge variant={stateBadgeVariant(obs.vest_state)}>{obs.vest_state}</Badge></td>
+                            <td className="num">#{obs.frame_index}</td>
+                            <td className="num">{obs.timestamp_seconds.toFixed(1)}s</td>
+                            <td className="num">{obs.worker_track_id != null ? `#${obs.worker_track_id}` : "—"}</td>
+                            <td><Badge variant={stateBadgeVariant(obs.worker_state)}>{humanize(obs.worker_state)}</Badge></td>
+                            <td><Badge variant={stateBadgeVariant(obs.helmet_state)}>{humanize(obs.helmet_state)}</Badge></td>
+                            <td><Badge variant={stateBadgeVariant(obs.vest_state)}>{humanize(obs.vest_state)}</Badge></td>
                           </tr>
                         ))}
                       </tbody>

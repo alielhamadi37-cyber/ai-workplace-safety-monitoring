@@ -52,6 +52,12 @@ class Settings(BaseSettings):
 
     auto_create_tables: bool = Field(default=False, alias="AUTO_CREATE_TABLES")
 
+    # Admin sign-in for the web dashboard (single operator account).
+    admin_username: str = Field(default="admin", alias="ADMIN_USERNAME")
+    admin_password: str = Field(default="siteguard", alias="ADMIN_PASSWORD")
+    auth_secret_key: Optional[str] = Field(default=None, alias="AUTH_SECRET_KEY")
+    auth_token_hours: float = Field(default=12.0, gt=0, alias="AUTH_TOKEN_HOURS")
+
     @field_validator("ai_processing_fps")
     @classmethod
     def validate_ai_processing_fps(cls, value: float) -> float:

@@ -1,20 +1,22 @@
+import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import Icon from "../common/Icon";
 
 const pageTitles = {
-  "/dashboard": "Dashboard",
-  "/monitoring": "Live monitoring",
-  "/incidents": "Incident management",
-  "/analytics": "Analytics & reports",
-  "/cameras": "Camera management",
-  "/assistant": "AI assistant",
+  "/dashboard": "Overview",
+  "/monitoring": "Monitoring",
+  "/incidents": "Incidents",
+  "/analytics": "Analytics",
   "/settings": "Settings",
 };
 
-function Header({ onMenuClick }) {
+const todayLabel = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+function Header({ onMenuClick, pendingCount = 0 }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const title = pageTitles[pathname] || "Dashboard";
+  const title = pageTitles[pathname] || "Overview";
+  const [today] = useState(() => todayLabel.format(new Date()));
 
   return (
     <header className="topbar">
@@ -22,28 +24,33 @@ function Header({ onMenuClick }) {
         <button type="button" className="icon-button mobile-menu" aria-label="Open navigation" onClick={onMenuClick}>
           <Icon name="menu" />
         </button>
-        <div>
-          <div className="topbar__title">{title}</div>
-          <div className="topbar__breadcrumb">Workspace <span aria-hidden="true">/</span> {title}</div>
-        </div>
+        <nav className="topbar__breadcrumb" aria-label="Breadcrumb">
+          <span>SiteGuard</span>
+          <span aria-hidden="true">/</span>
+          <span className="topbar__current" aria-current="page">{title}</span>
+        </nav>
       </div>
       <div className="topbar__actions">
+        <span className="date-chip">
+          <Icon name="calendar" size={16} />
+          <span className="date-chip__label">Today</span>
+          <span className="date-chip__value">{today}</span>
+        </span>
         <button
           type="button"
           className="icon-button"
-          aria-label="Open incidents"
-          title="Review incidents"
+          aria-label={pendingCount ? `Open incidents (${pendingCount} pending review)` : "Open incidents"}
+          title={pendingCount ? `${pendingCount} incident(s) pending review` : "Review incidents"}
           onClick={() => navigate("/incidents")}
         >
           <Icon name="bell" size={18} />
+          {pendingCount > 0 && (
+            <span className="icon-button__badge" aria-hidden="true">{pendingCount > 99 ? "99+" : pendingCount}</span>
+          )}
         </button>
-        <div className="profile-chip" aria-label="User profile placeholder">
-          <span className="profile-chip__avatar">SA</span>
-          <span className="topbar__profile-text">
-            <span className="profile-chip__name">Safety Admin</span>
-            <span className="profile-chip__role">Project workspace</span>
-          </span>
-        </div>
+        <button type="button" className="icon-button" aria-label="Open settings" onClick={() => navigate("/settings")}>
+          <Icon name="settings" size={18} />
+        </button>
       </div>
     </header>
   );

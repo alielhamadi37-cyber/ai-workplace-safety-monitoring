@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.database import Base, engine, get_db
+from app.routes.auth import router as auth_router
 from app.routes.events import router as events_router
 from app.routes.incidents import router as incidents_router
 from app.routes.model import router as model_router
@@ -40,6 +41,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(auth_router)
 app.include_router(incidents_router)
 app.include_router(model_router)
 app.include_router(processing_router)
