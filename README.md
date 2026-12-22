@@ -26,7 +26,7 @@ SiteGuard AI analyse des vidéos de chantier et repère les ouvriers **sans casq
 <img src="docs/assets/demo.gif" alt="Connexion, tableau de bord, analyse d'une vidéo, incidents et statistiques" width="850">
 </div>
 
-**Vidéo complète (13 min 33) :** le lien Google Drive sera ajouté ici. <!-- LIEN_VIDEO -->
+**Vidéo complète (13 min 33) : [▶️ regarder la démo sur Google Drive](https://drive.google.com/file/d/1HI3ZdDP0NZzbyA4BuJOTrusb1P8bR4Eu/view)**
 
 | Partie | Présentée par | Contenu |
 |---|---|---|
