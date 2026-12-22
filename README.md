@@ -39,29 +39,7 @@ SiteGuard AI analyse des vidéos de chantier et repère les ouvriers **sans casq
 
 ## 🔄 Fonctionnement
 
-```mermaid
-flowchart LR
-    V["🎥 Vidéo<br>de chantier"] --> UI["🖥️ Interface<br>React"]
-    UI -->|"POST /processing/jobs"| API["⚙️ API<br>FastAPI"]
-    API --> W["🧠 Worker IA<br>YOLO11n + ByteTrack"]
-    W -->|incident suspect| API
-    API <--> DB[("🐘 PostgreSQL")]
-    N["🔁 n8n"] -->|"lit l'API chaque minute"| API
-    N --> T["📱 Telegram"]
-    N --> G["📧 Gmail"]
-    T --> H["👷 Superviseur"]
-    G --> H
-    H -->|confirme ou rejette| UI
-
-    classDef ia fill:#ede9fe,stroke:#7c3aed,color:#2e1065
-    classDef app fill:#dbeafe,stroke:#2563eb,color:#172554
-    classDef alerte fill:#ffe4e6,stroke:#e11d48,color:#4c0519
-    classDef humain fill:#dcfce7,stroke:#16a34a,color:#052e16
-    class W ia
-    class UI,API,DB app
-    class N,T,G alerte
-    class V,H humain
-```
+<img src="docs/assets/architecture.svg" alt="La vidéo passe par l'interface, l'API et le worker IA. n8n lit les incidents et alerte le superviseur, qui confirme ou rejette dans l'interface." width="100%">
 
 Le modèle ne se contente pas d'une seule image. Il suit chaque ouvrier, lui associe son casque et son gilet, puis vérifie la situation sur une **fenêtre de 2 secondes** (5 images analysées par seconde). Un incident n'est ouvert que si l'équipement est absent sur au moins **70&nbsp;%** des observations exploitables.
 
@@ -69,48 +47,55 @@ Le modèle ne se contente pas d'une seule image. Il suit chaque ouvrier, lui ass
 
 ## 🛠️ Technologies
 
-<table>
-<tr><td><b>🧠 IA et données</b></td><td>
+**🧠 IA et données**
+
 <table><tr align="center">
-<td width="92"><img src="https://cdn.simpleicons.org/ultralytics/0B23A9/8FA2FF" height="38" alt=""><br><sub>YOLO11n</sub></td>
-<td width="92"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/pytorch/pytorch-original.svg" height="38" alt=""><br><sub>PyTorch</sub></td>
-<td width="92"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/opencv/opencv-original.svg" height="38" alt=""><br><sub>OpenCV</sub></td>
-<td width="92"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/numpy/numpy-original.svg" height="38" alt=""><br><sub>NumPy</sub></td>
-<td width="92"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/jupyter/jupyter-original.svg" height="38" alt=""><br><sub>Jupyter</sub></td>
-<td width="92"><img src="https://cdn.simpleicons.org/googlecolab" height="38" alt=""><br><sub>Colab</sub></td>
-<td width="92"><img src="https://cdn.simpleicons.org/roboflow" height="38" alt=""><br><sub>Roboflow</sub></td>
-</tr></table></td></tr>
-<tr><td><b>⚙️ Backend</b></td><td>
+<td width="72"><img src="https://cdn.simpleicons.org/ultralytics/0B23A9/8FA2FF" height="38" alt=""><br><sub>YOLO11n</sub></td>
+<td width="72"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/pytorch/pytorch-original.svg" height="38" alt=""><br><sub>PyTorch</sub></td>
+<td width="72"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/opencv/opencv-original.svg" height="38" alt=""><br><sub>OpenCV</sub></td>
+<td width="72"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/numpy/numpy-original.svg" height="38" alt=""><br><sub>NumPy</sub></td>
+<td width="72"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/jupyter/jupyter-original.svg" height="38" alt=""><br><sub>Jupyter</sub></td>
+<td width="72"><img src="https://cdn.simpleicons.org/googlecolab" height="38" alt=""><br><sub>Colab</sub></td>
+<td width="72"><img src="https://cdn.simpleicons.org/roboflow" height="38" alt=""><br><sub>Roboflow</sub></td>
+</tr></table>
+
+**⚙️ Backend**
+
 <table><tr align="center">
-<td width="92"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/python/python-original.svg" height="38" alt=""><br><sub>Python</sub></td>
-<td width="92"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/fastapi/fastapi-original.svg" height="38" alt=""><br><sub>FastAPI</sub></td>
-<td width="92"><img src="https://cdn.simpleicons.org/pydantic" height="38" alt=""><br><sub>Pydantic</sub></td>
-<td width="92"><img src="https://cdn.simpleicons.org/sqlalchemy" height="38" alt=""><br><sub>SQLAlchemy</sub></td>
-<td width="92"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/postgresql/postgresql-original.svg" height="38" alt=""><br><sub>PostgreSQL</sub></td>
-<td width="92"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/pytest/pytest-original.svg" height="38" alt=""><br><sub>Pytest</sub></td>
-</tr></table></td></tr>
-<tr><td><b>🖥️ Frontend</b></td><td>
+<td width="72"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/python/python-original.svg" height="38" alt=""><br><sub>Python</sub></td>
+<td width="72"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/fastapi/fastapi-original.svg" height="38" alt=""><br><sub>FastAPI</sub></td>
+<td width="72"><img src="https://cdn.simpleicons.org/pydantic" height="38" alt=""><br><sub>Pydantic</sub></td>
+<td width="72"><img src="https://cdn.simpleicons.org/sqlalchemy" height="38" alt=""><br><sub>SQLAlchemy</sub></td>
+<td width="72"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/postgresql/postgresql-original.svg" height="38" alt=""><br><sub>PostgreSQL</sub></td>
+<td width="72"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/pytest/pytest-original.svg" height="38" alt=""><br><sub>Pytest</sub></td>
+</tr></table>
+
+**🖥️ Frontend**
+
 <table><tr align="center">
-<td width="92"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/react/react-original.svg" height="38" alt=""><br><sub>React 19</sub></td>
-<td width="92"><img src="https://cdn.simpleicons.org/reactrouter" height="38" alt=""><br><sub>React Router</sub></td>
-<td width="92"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/vitejs/vitejs-original.svg" height="38" alt=""><br><sub>Vite 8</sub></td>
-<td width="92"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/javascript/javascript-original.svg" height="38" alt=""><br><sub>JavaScript</sub></td>
-</tr></table></td></tr>
-<tr><td><b>🔔 Alertes</b></td><td>
+<td width="72"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/react/react-original.svg" height="38" alt=""><br><sub>React 19</sub></td>
+<td width="72"><img src="https://cdn.simpleicons.org/reactrouter" height="38" alt=""><br><sub>React Router</sub></td>
+<td width="72"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/vitejs/vitejs-original.svg" height="38" alt=""><br><sub>Vite 8</sub></td>
+<td width="72"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/javascript/javascript-original.svg" height="38" alt=""><br><sub>JavaScript</sub></td>
+</tr></table>
+
+**🔔 Alertes**
+
 <table><tr align="center">
-<td width="92"><img src="https://cdn.simpleicons.org/n8n" height="38" alt=""><br><sub>n8n</sub></td>
-<td width="92"><img src="https://cdn.simpleicons.org/telegram" height="38" alt=""><br><sub>Telegram Bot</sub></td>
-<td width="92"><img src="https://cdn.simpleicons.org/gmail" height="38" alt=""><br><sub>Gmail API</sub></td>
-</tr></table></td></tr>
-<tr><td><b>🚀 Déploiement</b></td><td>
+<td width="72"><img src="https://cdn.simpleicons.org/n8n" height="38" alt=""><br><sub>n8n</sub></td>
+<td width="72"><img src="https://cdn.simpleicons.org/telegram" height="38" alt=""><br><sub>Telegram Bot</sub></td>
+<td width="72"><img src="https://cdn.simpleicons.org/gmail" height="38" alt=""><br><sub>Gmail API</sub></td>
+</tr></table>
+
+**🚀 Déploiement**
+
 <table><tr align="center">
-<td width="92"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/docker/docker-original.svg" height="38" alt=""><br><sub>Docker</sub></td>
-<td width="92"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/nginx/nginx-original.svg" height="38" alt=""><br><sub>Nginx</sub></td>
-<td width="92"><img src="https://cdn.simpleicons.org/cloudflare" height="38" alt=""><br><sub>Cloudflare</sub></td>
-<td width="92"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/git/git-original.svg" height="38" alt=""><br><sub>Git</sub></td>
-<td width="92"><img src="https://cdn.simpleicons.org/github/181717/ffffff" height="38" alt=""><br><sub>GitHub</sub></td>
-</tr></table></td></tr>
-</table>
+<td width="72"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/docker/docker-original.svg" height="38" alt=""><br><sub>Docker</sub></td>
+<td width="72"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/nginx/nginx-original.svg" height="38" alt=""><br><sub>Nginx</sub></td>
+<td width="72"><img src="https://cdn.simpleicons.org/cloudflare" height="38" alt=""><br><sub>Cloudflare</sub></td>
+<td width="72"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/git/git-original.svg" height="38" alt=""><br><sub>Git</sub></td>
+<td width="72"><img src="https://cdn.simpleicons.org/github/181717/ffffff" height="38" alt=""><br><sub>GitHub</sub></td>
+</tr></table>
 
 S'y ajoutent ByteTrack (suivi des personnes), Alembic (migrations de la base), Pandas et Matplotlib (analyse des données) et Oxlint (qualité du code frontend).
 
