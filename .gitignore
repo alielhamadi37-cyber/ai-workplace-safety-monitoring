@@ -84,3 +84,7 @@ frontend/dist/
 
 # Logs
 *.log
+
+# Deployment password files (never commit)
+deploy/nginx/auth/*
+!deploy/nginx/auth/.gitkeep

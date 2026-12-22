@@ -8,8 +8,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements-backend.txt ./
+COPY requirements-backend.txt requirements-ai.txt ./
 RUN pip install --no-cache-dir -r requirements-backend.txt && pip check
+
+# Optional: install the EXP04 inference stack (CPU PyTorch + Ultralytics) so the
+# worker can run real inference inside the container. Off by default to keep the
+# image small; docker-compose.deploy.yml turns it on with INSTALL_AI=true.
+ARG INSTALL_AI=false
+RUN if [ "$INSTALL_AI" = "true" ]; then \
+        pip install --no-cache-dir torch==2.14.1 torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cpu \
+        && pip install --no-cache-dir -r requirements-ai.txt \
+        && pip check; \
+    fi
 
 COPY backend ./backend
 COPY computer_vision ./computer_vision
